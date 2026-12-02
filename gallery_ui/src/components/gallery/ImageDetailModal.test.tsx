@@ -13,7 +13,11 @@ const { confirm, choose } = vi.hoisted(() => ({
 }));
 vi.mock("../shared/ConfirmDialog", () => ({ useConfirm: () => ({ confirm, choose }) }));
 vi.mock("../shared/ToastViewport", () => ({ useToast: () => ({ pushToast: vi.fn() }) }));
-vi.mock("../../utils/imageLoading", () => ({ loadDecodedImage: vi.fn(), preferredScrollBehavior: () => "instant" }));
+vi.mock("../../utils/imageLoading", () => ({
+  loadDecodedImage: vi.fn(),
+  isDecodedImageCached: () => false,
+  preferredScrollBehavior: () => "instant",
+}));
 vi.mock("../../services/galleryApi", () => ({ galleryApi: {
   getImageMetadata: vi.fn(),
   listVariantGroups: vi.fn().mockResolvedValue({ groups: [] }),
@@ -250,5 +254,46 @@ describe("image detail", () => {
     choose.mockResolvedValueOnce("alternative");
     fireEvent.click(screen.getByRole("button", { name: "Close detail" }));
     await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps the lightbox portal and img element mounted across image navigation without flashing", async () => {
+    const props = propsFor(image("a"));
+    const wrap = (photo: ImageRecord) => (
+      <I18nProvider>
+        <ImageDetailModal {...props} image={photo} navigation={{ items: [image("a"), image("b")], currentIndex: photo.relative_path === "a.png" ? 0 : 1 }} />
+      </I18nProvider>
+    );
+    const { rerender } = render(wrap(image("a")));
+    openInspector();
+    const initialDialog = screen.getByRole("dialog", { name: "a.png" });
+    const initialImg = document.body.querySelector(".ue-lightbox-media img");
+    await waitFor(() => expect(initialImg).toHaveAttribute("src", "/a.png"));
+
+    rerender(wrap(image("b")));
+    await waitFor(() => expect(document.body.querySelector(".ue-lightbox-media img")).toHaveAttribute("src", "/b.png"));
+    expect(screen.getByRole("dialog", { name: "b.png" })).toBe(initialDialog);
+    expect(document.body.querySelector(".ue-lightbox-media img")).toBe(initialImg);
+    expect(document.body.querySelector(".ue-lightbox-inspector.is-open")).toBeInTheDocument();
+  });
+
+  it("shows the active filename at top and supports side-by-side compare with search and selection", async () => {
+    const items = [image("a"), image("b"), image("c")];
+    const props = { ...propsFor(items[0]), navigation: { items, currentIndex: 0 } };
+    view(props);
+
+    expect(document.body.querySelector(".ue-lightbox-filename-text")).toHaveTextContent("a.png");
+
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    await waitFor(() => expect(document.body.querySelectorAll(".ue-lightbox-compare-pane")).toHaveLength(2));
+    expect(document.body.querySelectorAll(".ue-lightbox-compare-name")[0]).toHaveTextContent("a.png");
+    expect(document.body.querySelectorAll(".ue-lightbox-compare-name")[1]).toHaveTextContent("b.png");
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose image" }));
+    const search = screen.getByPlaceholderText("Search compare image by filename…");
+    fireEvent.change(search, { target: { value: "c.png" } });
+    const pickerOption = document.body.querySelector<HTMLButtonElement>(".ue-lightbox-compare-option");
+    expect(pickerOption).toHaveTextContent("c.png");
+    fireEvent.click(pickerOption!);
+    await waitFor(() => expect(document.body.querySelectorAll(".ue-lightbox-compare-name")[1]).toHaveTextContent("c.png"));
   });
 });

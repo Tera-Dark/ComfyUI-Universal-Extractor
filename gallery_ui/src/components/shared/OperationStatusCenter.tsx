@@ -47,7 +47,8 @@ interface OperationStatusContextValue {
 }
 
 const OperationStatusContext = createContext<OperationStatusContextValue | null>(null);
-const COMPLETE_DISMISS_MS = 3000;
+const COMPLETE_DISMISS_MS = 2000;
+const QUIET_PENDING_DELAY_MS = 2000;
 
 const createOperationId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -112,7 +113,7 @@ export const OperationStatusProvider = ({ children }: { children: ReactNode }) =
       const newJob = Boolean(item.jobId && previous?.jobId && item.jobId !== previous.jobId);
       const createdAt = newJob ? item.createdAt : previous?.createdAt ?? item.createdAt;
       const quietCompleted = item.quiet && item.tone !== "error" && item.tone !== "pending" &&
-        (!previous || Date.now() - createdAt < 2000);
+        (!previous || Date.now() - createdAt < QUIET_PENDING_DELAY_MS);
       return trimOperationItems([{ ...previous, ...item, id, createdAt,
         hidden: item.tone === "error" && previous?.tone !== "error" ? false : (!newJob && previous?.hidden) || quietCompleted,
         occurrences: previous?.tone === "error" && item.tone === "error" && !item.jobId ? (previous.occurrences ?? 1) + 1 : previous?.occurrences,
@@ -177,9 +178,9 @@ export const OperationStatusProvider = ({ children }: { children: ReactNode }) =
   }, [upsertItem]);
 
   useEffect(() => {
-    const waiting = items.filter((item) => !item.hidden && item.quiet && item.tone === "pending" && Date.now() - item.createdAt < 2000);
+    const waiting = items.filter((item) => !item.hidden && item.quiet && item.tone === "pending" && Date.now() - item.createdAt < QUIET_PENDING_DELAY_MS);
     if (!waiting.length) return;
-    const timer = window.setTimeout(() => tick(Date.now()), Math.max(0, Math.min(...waiting.map((item) => item.createdAt + 2000 - Date.now()))));
+    const timer = window.setTimeout(() => tick(Date.now()), Math.max(0, Math.min(...waiting.map((item) => item.createdAt + QUIET_PENDING_DELAY_MS - Date.now()))));
     return () => window.clearTimeout(timer);
   }, [items, epoch]);
 
@@ -193,12 +194,13 @@ export const OperationStatusProvider = ({ children }: { children: ReactNode }) =
     [dismissOperation, notify, runOperation, startOperation, updateOperation, syncTask],
   );
 
-  const visible = items.filter((item) => !item.hidden && (!item.quiet || item.tone !== "pending" || epoch - item.createdAt >= 2000));
+  const visible = items.filter((item) => !item.hidden && (!item.quiet || item.tone !== "pending" || epoch - item.createdAt >= QUIET_PENDING_DELAY_MS));
   const priority = (item: OperationItem) => item.tone === "error" ? 0 : item.tone === "pending" ? 1 : 2;
   const floating = [...visible].sort((a, b) => priority(a) - priority(b)).slice(0, 3);
   const history = items.filter((item) => filter === "recent" ? ["success", "info"].includes(item.tone) : item.tone === filter);
   const pendingCount = items.filter((item) => item.tone === "pending").length;
   const errorCount = items.filter((item) => item.tone === "error").length;
+  const isIdle = !expanded && pendingCount === 0 && errorCount === 0 && floating.length === 0;
 
   const card = (item: OperationItem, inHistory = false) => (
     <article key={item.id} className={`ue-operation-card ue-operation-card--${item.tone}`}
@@ -228,8 +230,8 @@ export const OperationStatusProvider = ({ children }: { children: ReactNode }) =
           </nav>
           <div className="ue-task-history">{history.length ? history.map((item) => card(item, true)) : <p>{t("operationEmpty")}</p>}</div>
         </section> : floating.map((item) => card(item))}
-        <button className="ue-task-center-toggle" aria-expanded={expanded} onClick={() => { if (!expanded) setFilter(pendingCount ? "pending" : errorCount ? "error" : "recent"); setExpanded((current) => !current); }}>
-          <ListChecks size={16} /><span>{t("operationCenter")}</span>{pendingCount > 0 && <span>{pendingCount} {t("operationTab_pending")}</span>}{errorCount > 0 && <span className="ue-task-error-count">{errorCount} {t("operationTab_error")}</span>}
+        <button className={`ue-task-center-toggle ${isIdle ? "is-idle" : ""}`} aria-expanded={expanded} onClick={() => { if (!expanded) setFilter(pendingCount ? "pending" : errorCount ? "error" : "recent"); setExpanded((current) => !current); }}>
+          <ListChecks size={15} /><span>{t("operationCenter")}</span>{pendingCount > 0 && <span>{pendingCount} {t("operationTab_pending")}</span>}{errorCount > 0 && <span className="ue-task-error-count">{errorCount} {t("operationTab_error")}</span>}
         </button>
       </div>
     </OperationStatusContext.Provider>

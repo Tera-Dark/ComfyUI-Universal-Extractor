@@ -983,6 +983,22 @@ const zhCN = {
   jobFailed: "失败",
   jobCancelled: "已取消",
   jobCompleted: "已完成",
+  settingsThemeTitle: "外观主题",
+  settingsThemeHint: "支持 Apple 浅色画布、低眩光深色模式或跟随系统自动切换。",
+  themeLight: "浅色",
+  themeDark: "深色",
+  themeSystem: "跟随系统",
+  themeToggleLabel: "切换外观主题（当前：{name}）",
+  detailCompareToggle: "双图对比",
+  detailCompareExit: "退出对比",
+  detailComparePick: "选择对比图",
+  detailCompareSwap: "交换左右图片",
+  detailCompareSearchPlaceholder: "按文件名搜索对比图…",
+  detailCompareEmpty: "没有找到匹配的对比图片",
+  detailCompareNeedMore: "当前列表仅有 1 张图片，无法对比",
+  detailCompareLeftBadge: "左图",
+  detailCompareRightBadge: "右图",
+  detailCompareSelectPrompt: "点击右上角「选择对比图」挑选右侧图片",
 } as const;
 
 export default zhCN;

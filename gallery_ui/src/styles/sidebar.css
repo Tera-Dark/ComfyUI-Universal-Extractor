@@ -9,7 +9,7 @@
   min-height: 0;
   overflow: visible;
   border-right: 1px solid var(--ue-line-soft);
-  background: rgba(255, 255, 255, 0.74);
+  background: var(--surface-primary);
   transition:
     border-color var(--ue-duration-base) var(--ue-ease),
     box-shadow var(--ue-duration-base) var(--ue-ease),
@@ -34,7 +34,7 @@
   height: 88px;
   border: 1px solid rgba(228, 228, 231, 0.96);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--surface-primary);
   color: var(--ue-ink-soft);
   box-shadow: 0 12px 30px rgba(24, 24, 27, 0.12);
   cursor: pointer;
@@ -49,7 +49,7 @@
 
 .ue-sidebar-toggle-edge:hover {
   border-color: rgba(161, 161, 170, 0.72);
-  background: #ffffff;
+  background: var(--surface-primary);
   color: var(--ue-ink);
   box-shadow: 0 18px 40px rgba(24, 24, 27, 0.18);
 }
@@ -125,7 +125,7 @@
   gap: 2px;
   padding: 2px;
   border-radius: 999px;
-  background: rgba(244, 244, 245, 0.72);
+  background: var(--surface-grouped);
 }
 
 .ue-sidebar-viewmodes button {
@@ -226,7 +226,7 @@
   margin: -9px -8px 8px;
   padding: 9px 8px 7px;
   border-radius: 12px 12px 8px 8px;
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--surface-primary);
   backdrop-filter: blur(14px);
 }
 
@@ -266,7 +266,7 @@
 
 .ue-sidebar-group-icon {
   color: var(--ue-ink-muted);
-  background: rgba(244, 244, 245, 0.82);
+  background: var(--surface-grouped);
 }
 
 .ue-sidebar-group-name {
@@ -460,7 +460,7 @@
   padding: 6px;
   border: 1px solid rgba(228, 228, 231, 0.92);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.98);
+  background: var(--surface-primary);
   box-shadow: 0 18px 42px rgba(24, 24, 27, 0.16);
   backdrop-filter: blur(16px);
 }
@@ -486,7 +486,7 @@
 }
 
 .ue-sidebar-action-menu button:hover:not(:disabled) {
-  background: rgba(244, 244, 245, 0.9);
+  background: var(--surface-grouped);
   color: var(--ue-ink);
 }
 
@@ -547,7 +547,7 @@
 
 .ue-sidebar-search:focus-within {
   border-color: rgba(37, 99, 235, 0.36);
-  background: #ffffff;
+  background: var(--surface-primary);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
 }
 
@@ -573,7 +573,7 @@
 }
 
 .ue-sidebar-search button:hover {
-  background: rgba(244, 244, 245, 0.95);
+  background: var(--surface-grouped);
   color: var(--ue-ink);
 }
 
@@ -649,7 +649,7 @@
 .ue-tree-item:hover,
 .ue-tree-label:hover,
 .ue-library-list-item:hover {
-  background: rgba(244, 244, 245, 0.86);
+  background: var(--surface-grouped);
   color: var(--ue-ink);
 }
 
@@ -738,7 +738,7 @@
 }
 
 .ue-board-list-item:hover {
-  background: rgba(244, 244, 245, 0.88);
+  background: var(--surface-grouped);
   color: var(--ue-ink);
   transform: translateX(1px);
 }
@@ -776,7 +776,7 @@
 }
 
 .ue-board-list-item.active .ue-board-cover {
-  background: rgba(255, 255, 255, 0.74);
+  background: var(--surface-primary);
   color: #1d4ed8;
 }
 
@@ -970,7 +970,7 @@
   padding: 6px;
   border: 1px solid rgba(228, 228, 231, 0.92);
   border-radius: var(--ue-r-md);
-  background: rgba(255, 255, 255, 0.98);
+  background: var(--surface-primary);
   box-shadow: 0 18px 42px rgba(24, 24, 27, 0.16);
   backdrop-filter: blur(16px);
 }
@@ -988,7 +988,7 @@
 }
 
 .ue-sidebar-context-item:hover {
-  background: rgba(244, 244, 245, 0.9);
+  background: var(--surface-grouped);
   color: var(--ue-ink);
 }
 
@@ -1068,7 +1068,7 @@
     z-index: 50;
     width: min(82vw, 320px);
     height: calc(100vh - 48px);
-    background: rgba(255, 255, 255, 0.98);
+    background: var(--surface-primary);
     box-shadow: 12px 0 40px rgba(24, 24, 27, 0.12);
     border-right: 1px solid var(--ue-line-soft);
     border-bottom: 0;

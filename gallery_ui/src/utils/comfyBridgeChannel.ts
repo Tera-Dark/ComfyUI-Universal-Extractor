@@ -162,10 +162,62 @@ const trySendPayloadToExistingComfyPage = (
     probeTimer = window.setTimeout(selectTarget, EXISTING_COMFY_PROBE_TIMEOUT_MS);
   });
 
-export const trySendWorkflowToExistingComfyPage = async (payload: WorkflowPayload) => {
-  const result = await trySendPayloadToExistingComfyPage(payload, WORKFLOW_MESSAGE_TYPE, WORKFLOW_DELIVERED_TYPE);
-  return result.delivered && result.ok;
+const trySendPayloadViaServerBridge = async (
+  kind: "workflow" | "lora_stack",
+  payload: WorkflowPayload | LoraStackPayload,
+  requiresLoraStackProtocol = false,
+): Promise<ChannelDeliveryResult> => {
+  if (typeof window.fetch !== "function") {
+    return { delivered: false, ok: false };
+  }
+  try {
+    const response = await window.fetch("/universal_gallery/api/comfy-bridge/dispatch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: payload.id, kind, payload }),
+    });
+    if (!response.ok) {
+      return { delivered: false, ok: false };
+    }
+    const data = (await response.json()) as Record<string, unknown>;
+    if (!data || data.delivered !== true) {
+      return {
+        delivered: false,
+        ok: false,
+        error: typeof data?.error === "string" ? data.error : undefined,
+      };
+    }
+    if (requiresLoraStackProtocol && data.loraStackProtocol !== LORA_STACK_PROTOCOL_VERSION) {
+      return { delivered: true, ok: false, outdatedBridge: true };
+    }
+    const summary = readLoraStackSummary(data.summary);
+    if (requiresLoraStackProtocol && data.ok !== false && !summary) {
+      return { delivered: true, ok: false, outdatedBridge: true };
+    }
+    return {
+      delivered: true,
+      ok: data.ok !== false,
+      error: typeof data.error === "string" ? data.error : undefined,
+      summary,
+    };
+  } catch {
+    return { delivered: false, ok: false };
+  }
 };
 
-export const trySendLoraStackToExistingComfyPage = (payload: LoraStackPayload) =>
-  trySendPayloadToExistingComfyPage(payload, LORA_STACK_MESSAGE_TYPE, LORA_STACK_DELIVERED_TYPE, true);
+export const trySendWorkflowToExistingComfyPage = async (payload: WorkflowPayload) => {
+  const result = await trySendPayloadToExistingComfyPage(payload, WORKFLOW_MESSAGE_TYPE, WORKFLOW_DELIVERED_TYPE);
+  if (result.delivered) {
+    return result.ok;
+  }
+  const relayed = await trySendPayloadViaServerBridge("workflow", payload, false);
+  return relayed.delivered && relayed.ok;
+};
+
+export const trySendLoraStackToExistingComfyPage = async (payload: LoraStackPayload) => {
+  const result = await trySendPayloadToExistingComfyPage(payload, LORA_STACK_MESSAGE_TYPE, LORA_STACK_DELIVERED_TYPE, true);
+  if (result.delivered || result.outdatedBridge) {
+    return result;
+  }
+  return trySendPayloadViaServerBridge("lora_stack", payload, true);
+};

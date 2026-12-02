@@ -50,7 +50,7 @@
   padding: 10px 12px;
   border: 1px solid rgba(228, 228, 231, 0.72);
   border-radius: var(--ue-r-md);
-  background: rgba(255, 255, 255, 0.76);
+  background: var(--surface-primary);
 }
 
 .ue-workbench-hero-strip span {
@@ -130,7 +130,7 @@
 .ue-workbench-tool-tab:hover,
 .ue-workbench-tool-tab.is-active {
   border-color: var(--ue-workbench-line-strong);
-  background: #ffffff;
+  background: var(--surface-primary);
   color: var(--ue-ink);
   transform: translateY(-1px);
   box-shadow: 0 8px 24px rgba(24, 24, 27, 0.05);
@@ -142,7 +142,7 @@
   height: 32px;
   padding: 7px;
   border-radius: var(--ue-r-sm);
-  background: rgba(244, 244, 245, 0.94);
+  background: var(--surface-grouped);
 }
 
 .ue-workbench-tool-tab.is-active svg {
@@ -170,7 +170,7 @@
   margin-top: 6px;
   padding: 11px;
   border-radius: var(--ue-r-md);
-  background: rgba(255, 255, 255, 0.76);
+  background: var(--surface-primary);
   color: var(--ue-ink-muted);
 }
 
@@ -233,7 +233,7 @@
 }
 
 .ue-tool-panel--source {
-  background: #ffffff;
+  background: var(--surface-primary);
 }
 
 .ue-tool-panel-head {
@@ -278,7 +278,7 @@
   padding: 9px 10px;
   border: 1px solid rgba(228, 228, 231, 0.78);
   border-radius: var(--ue-r-md);
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--surface-primary);
   color: var(--ue-ink-muted);
   font-size: 12px;
   font-weight: 650;
@@ -354,7 +354,7 @@
 .ue-tool-result:focus {
   border-color: transparent;
   border-bottom-color: var(--ue-workbench-accent);
-  background: rgba(255, 255, 255, 0.82);
+  background: var(--surface-primary);
 }
 
 .ue-tool-grid {
@@ -426,7 +426,7 @@
   padding: 12px;
   border: 1px solid rgba(228, 228, 231, 0.62);
   border-radius: var(--ue-r-md);
-  background: rgba(255, 255, 255, 0.82);
+  background: var(--surface-primary);
   transition:
     border-color var(--ue-duration-fast) var(--ue-ease),
     background-color var(--ue-duration-fast) var(--ue-ease),
@@ -436,7 +436,7 @@
 .ue-generated-chip:hover,
 .ue-preview-row:hover {
   border-color: rgba(24, 24, 27, 0.12);
-  background: #ffffff;
+  background: var(--surface-primary);
   transform: translateY(-1px);
 }
 
@@ -517,7 +517,7 @@
 }
 
 .ue-chip-remove:hover {
-  background: rgba(244, 244, 245, 0.9);
+  background: var(--surface-grouped);
   color: var(--ue-ink);
 }
 
@@ -564,7 +564,7 @@
   gap: 4px;
   padding: 12px;
   border-radius: var(--ue-r-md);
-  background: rgba(255, 255, 255, 0.82);
+  background: var(--surface-primary);
 }
 
 .ue-inspiration-hero-metrics svg {
@@ -600,7 +600,7 @@
   padding: 0 12px;
   border: 1px solid rgba(228, 228, 231, 0.82);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.86);
+  background: var(--surface-primary);
   color: var(--ue-ink-muted);
 }
 
@@ -661,7 +661,7 @@
 }
 
 .ue-inspiration-card.is-active {
-  background: #ffffff;
+  background: var(--surface-primary);
 }
 
 .ue-inspiration-rank {
@@ -756,7 +756,7 @@
   padding: 18px;
   border: 1px solid var(--ue-workbench-line);
   border-radius: var(--ue-r-lg);
-  background: #ffffff;
+  background: var(--surface-primary);
   box-shadow: 0 14px 44px rgba(24, 24, 27, 0.05);
 }
 

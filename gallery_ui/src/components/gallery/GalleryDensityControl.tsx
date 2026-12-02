@@ -7,6 +7,7 @@ type MobilePreset = "single" | "double";
 interface Props {
   value: number;
   open: boolean;
+  disabled?: boolean;
   onToggle: () => void;
   onClose: () => void;
   onChange: (value: number) => void;
@@ -18,7 +19,7 @@ interface Props {
 }
 
 export function GalleryDensityControl({
-  value, open, onToggle, onClose, onChange, effectiveColumns, isMobile = false,
+  value, open, disabled = false, onToggle, onClose, onChange, effectiveColumns, isMobile = false,
   mobilePreset = "single", onMobilePresetChange, onListView,
 }: Props) {
   const { t } = useI18n();
@@ -54,11 +55,11 @@ export function GalleryDensityControl({
 
   return <div className="ue-density-control">
     <button ref={anchor} className={`ue-density-trigger ${open ? "is-open" : ""}`} type="button" data-tour-id="gallery-density"
-      aria-expanded={open} aria-haspopup="dialog" aria-label={t("densityTitle")} title={t("densityTitle")}
-      onClick={(event) => { event.stopPropagation(); onToggle(); }}>
+      disabled={disabled} aria-expanded={open && !disabled} aria-haspopup="dialog" aria-label={t("densityTitle")} title={t("densityTitle")}
+      onClick={(event) => { event.stopPropagation(); if (!disabled) onToggle(); }}>
       <Grid2X2 size={15} /><span>{t("densityShort")}</span>
     </button>
-    {open ? <FloatingLayerPortal><div ref={panel} role="dialog" tabIndex={-1} aria-label={t("densityTitle")}
+    {open && !disabled ? <FloatingLayerPortal><div ref={panel} role="dialog" tabIndex={-1} aria-label={t("densityTitle")}
       className="ue-density-panel" style={position} onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
       <header><div><strong>{t("densityTitle")}</strong><p>{t("densityHint")}</p></div>

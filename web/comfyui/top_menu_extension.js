@@ -213,6 +213,7 @@ const attachTopMenuButton = async (attempt = 0) => {
 };
 
 const observeActionBarButtons = () => {
+    let debounceTimer = null;
     const applyToButtons = () => {
         Array.from(document.querySelectorAll("button"))
             .filter(isUniversalGalleryButton)
@@ -222,7 +223,11 @@ const observeActionBarButtons = () => {
     applyToButtons();
 
     const observer = new MutationObserver(() => {
-        applyToButtons();
+        if (debounceTimer) return;
+        debounceTimer = window.setTimeout(() => {
+            debounceTimer = null;
+            applyToButtons();
+        }, 120);
     });
 
     observer.observe(document.body, {
@@ -233,7 +238,38 @@ const observeActionBarButtons = () => {
 
 const normalizeNodeText = (value) => String(value || "").toLowerCase();
 
+const LORA_MANAGER_WRITABLE_CLASSES = new Set([
+    "lora loader (loramanager)",
+    "lora stacker (loramanager)",
+    "lora stack combiner (loramanager)",
+    "wanvideo lora select (loramanager)",
+    "wanvideo lora select from text (loramanager)",
+    "create hook lora (loramanager)",
+]);
+
+const LORA_MANAGER_NON_STACK_KEYWORDS = [
+    "save image",
+    "prompt (",
+    "text (",
+    "triggerword",
+    "trigger word",
+    "lora pool",
+    "lora info",
+    "lora cycler",
+    "lora randomizer",
+    "checkpoint loader",
+    "unet loader",
+    "debug metadata",
+    "metadata overwrite",
+];
+
 const isLoraManagerNode = (node) => {
+    if (!node) return false;
+    const exactClass = normalizeNodeText(node?.comfyClass || node?.type);
+    if (LORA_MANAGER_WRITABLE_CLASSES.has(exactClass)) {
+        return true;
+    }
+
     const text = [
         node?.type,
         node?.title,
@@ -243,10 +279,15 @@ const isLoraManagerNode = (node) => {
         node?.comfyClass,
     ].map(normalizeNodeText).join(" ");
 
-    if (text.includes("loramanager") || text.includes("lora manager") || text.includes("lora堆")) {
+    if (LORA_MANAGER_NON_STACK_KEYWORDS.some((keyword) => exactClass.includes(keyword) || text.includes(keyword))) {
+        return false;
+    }
+
+    if (text.includes("lora stacker") || text.includes("lora stack combiner") || text.includes("lora堆")) {
         return true;
     }
-    if (text.includes("lora stacker") || text.includes("lora stack combiner")) {
+    if ((text.includes("loramanager") || text.includes("lora manager")) &&
+        (text.includes("loader") || text.includes("stack") || text.includes("select") || text.includes("hook"))) {
         return true;
     }
 
@@ -254,6 +295,31 @@ const isLoraManagerNode = (node) => {
         const name = normalizeNodeText(widget?.name);
         return name === "loras" || name === "lora_stack" || name === "lora_syntax";
     });
+};
+
+const isMapLike = (collection) =>
+    collection && typeof collection.entries === "function" && typeof collection.values === "function";
+
+const getChildGraphs = (graph) => {
+    if (!graph || !graph._subgraphs) {
+        return [];
+    }
+    const rawSubgraphs = isMapLike(graph._subgraphs)
+        ? Array.from(graph._subgraphs.values())
+        : Object.values(graph._subgraphs);
+    return rawSubgraphs
+        .map((subgraph) => subgraph?.graph || subgraph?._graph || subgraph)
+        .filter((subgraph) => subgraph && subgraph !== graph);
+};
+
+const getDirectGraphNodes = (graph) => {
+    if (Array.isArray(graph?._nodes)) {
+        return graph._nodes;
+    }
+    if (Array.isArray(graph?.nodes)) {
+        return graph.nodes;
+    }
+    return [];
 };
 
 const getSelectedGraphNodes = () => {
@@ -273,14 +339,29 @@ const getSelectedGraphNodes = () => {
     return [];
 };
 
-const getAllGraphNodes = () => {
-    if (Array.isArray(app.graph?._nodes)) {
-        return app.graph._nodes;
+const getAllGraphNodes = (rootGraph = app.graph) => {
+    const collected = [];
+    const visitedGraphs = new Set();
+    const visit = (graph) => {
+        if (!graph || visitedGraphs.has(graph)) {
+            return;
+        }
+        visitedGraphs.add(graph);
+        for (const node of getDirectGraphNodes(graph)) {
+            if (node) collected.push(node);
+        }
+        for (const childGraph of getChildGraphs(graph)) {
+            visit(childGraph);
+        }
+    };
+
+    // Prioritize the currently active canvas graph (e.g., when user is inside a subgraph),
+    // then traverse root graph and all nested subgraphs.
+    if (app.canvas?.graph && app.canvas.graph !== rootGraph) {
+        visit(app.canvas.graph);
     }
-    if (Array.isArray(app.graph?.nodes)) {
-        return app.graph.nodes;
-    }
-    return [];
+    visit(rootGraph);
+    return collected;
 };
 
 // LoRA Manager keeps the list in a `loras` widget and may mirror it to a
@@ -443,6 +524,9 @@ const setWidgetValue = (node, widget, value) => {
 
 const markNodeDirty = (node) => {
     node?.setDirtyCanvas?.(true, true);
+    if (node?.graph && node.graph !== app.graph) {
+        node.graph.setDirtyCanvas?.(true, true);
+    }
     app.graph?.setDirtyCanvas?.(true, true);
     app.canvas?.setDirty?.(true, true);
     app.canvas?.draw?.(true, true);
@@ -591,9 +675,13 @@ const applyLoraStackPayload = async (payload) => {
     }
     if (!incoming.length) return { ok: false, error: "The source stack has no active LoRAs." };
 
-    const candidates = [...getSelectedGraphNodes(), ...getAllGraphNodes()]
+    const rawCandidates = [...getSelectedGraphNodes(), ...getAllGraphNodes()]
         .filter((node, index, list) => node && list.indexOf(node) === index)
         .filter(isLoraManagerNode);
+    // Prefer active (non-muted, non-bypassed) nodes before falling back to muted/bypassed nodes.
+    const activeCandidates = rawCandidates.filter((node) => node?.mode !== 2 && node?.mode !== 4);
+    const inactiveCandidates = rawCandidates.filter((node) => node?.mode === 2 || node?.mode === 4);
+    const candidates = [...activeCandidates, ...inactiveCandidates];
     for (const node of candidates) {
         try {
             const summary = await applyLoraStackToNode(node, incoming, payload.mode);
@@ -775,7 +863,51 @@ const createExtensionObject = (useActionBar) => {
                 }
                 const result = await pending;
                 notifyLoraStackDelivered(payload, result);
+                return result;
             };
+
+            const ackServerBridgeCommand = async (requestId, result, includeProtocol = false) => {
+                if (typeof api.fetchApi !== "function" || !requestId) return;
+                try {
+                    await api.fetchApi("/universal_gallery/api/comfy-bridge/ack", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            id: requestId,
+                            ok: result?.ok !== false,
+                            error: result?.error || null,
+                            summary: result?.summary || null,
+                            loraStackProtocol: includeProtocol ? LORA_STACK_PROTOCOL_VERSION : undefined,
+                        }),
+                    });
+                } catch (error) {
+                    console.warn("Universal Extractor: failed to acknowledge bridge command:", error);
+                }
+            };
+
+            if (!window.__universalGalleryServerBridgeListener) {
+                window.__universalGalleryServerBridgeListener = true;
+                api.addEventListener("universal_extractor:bridge_command", async (event) => {
+                    const detail = event?.detail;
+                    if (!detail || typeof detail !== "object" || !detail.id || !detail.payload) return;
+                    if (detail.kind === "lora_stack") {
+                        const result = await applyLoraStackPayloadOnce(detail.payload);
+                        await ackServerBridgeCommand(detail.id, result, true);
+                        return;
+                    }
+                    if (detail.kind === "workflow") {
+                        try {
+                            await applyWorkflowPayload(detail.payload);
+                            await ackServerBridgeCommand(detail.id, { ok: true }, false);
+                        } catch (error) {
+                            await ackServerBridgeCommand(detail.id, {
+                                ok: false,
+                                error: error?.message || "Failed to load workflow.",
+                            }, false);
+                        }
+                    }
+                });
+            }
 
             const tryLoadPendingWorkflow = async () => {
                 const raw = window.localStorage.getItem(PENDING_WORKFLOW_KEY);

@@ -1,215 +1,1126 @@
-/* Workspace contract: Gallery is the visual reference. These selectors also
-   survive independently loaded feature CSS; shared primitives live in base.css. */
+/* Cupertino Craft Workspace System Contract:
+   Covers Gallery, DualFolder, Variants, Trash, Library, Workbench, Settings,
+   and all shared dialogs/menus across Light and Dark modes. */
+
 .ue-app-shell .ue-settings-workspace,
-.ue-app-shell .ue-workspace--workbench { padding:0; gap:24px; }
+.ue-app-shell .ue-workspace--workbench {
+  padding: 0;
+  gap: 24px;
+}
+
 .ue-app-shell .ue-settings-hero,
 .ue-app-shell .ue-workbench-hero,
 .ue-app-shell .ue-variant-hero,
 .ue-app-shell .ue-pane-header {
-  background:transparent; border:0; border-radius:0; box-shadow:none;
-  padding:0; margin:0; align-items:flex-start;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+  margin: 0;
+  align-items: flex-start;
 }
+
 .ue-app-shell .ue-settings-hero h1,
 .ue-app-shell .ue-pane-copy h2,
 .ue-app-shell .ue-variant-hero h2 {
-  font-size:23px; line-height:1.4; font-weight:550; letter-spacing:0;
-  margin:0 0 6px; color:var(--ue-ink);
+  font-family: var(--ue-font-display);
+  font-size: 24px;
+  line-height: 1.24;
+  font-weight: 600;
+  letter-spacing: -0.024em;
+  margin: 0 0 6px;
+  color: var(--label-primary);
+  text-wrap: balance;
 }
+
 .ue-app-shell .ue-pane-kicker,
 .ue-app-shell .ue-settings-hero > div > .ue-section-kicker,
-.ue-app-shell .ue-variant-hero .ue-section-kicker { display:none; }
+.ue-app-shell .ue-variant-hero .ue-section-kicker {
+  display: none;
+}
+
 .ue-app-shell .ue-settings-hero p,
 .ue-app-shell .ue-pane-copy > p:last-child,
-.ue-app-shell .ue-variant-hero p { margin:0; font-size:13px; line-height:1.7; color:var(--ue-ink-muted); max-width:760px; }
-.ue-app-shell .ue-workspace--workbench { --ue-workbench-accent:var(--ue-accent); --ue-workbench-accent-soft:var(--ue-accent-soft); }
-.ue-app-shell .ue-workbench-app-shell { display:flex; flex-direction:column; gap:24px; align-items:stretch; }
-.ue-app-shell .ue-workbench-rail { display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; gap:6px; padding:0 0 16px; background:transparent; border:0; border-bottom:1px solid var(--ue-line); border-radius:0; box-shadow:none; }
-.ue-app-shell .ue-workbench-tool-tab { display:flex; width:auto; min-height:40px; padding:10px 14px; gap:8px; border:0; background:transparent; box-shadow:none; border-radius:10px; transform:none; color:var(--ue-ink-soft); }
-.ue-app-shell .ue-workbench-tool-tab.is-active { background:var(--ue-accent-soft); color:var(--ue-ink); }
+.ue-app-shell .ue-variant-hero p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--label-secondary);
+  max-width: 68ch;
+}
+
+/* Workbench: Precision Apple Utility Console */
+.ue-app-shell .ue-workspace--workbench {
+  --ue-workbench-accent: var(--accent);
+  --ue-workbench-accent-soft: var(--accent-tint);
+}
+
+.ue-app-shell .ue-workbench-app-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  align-items: stretch;
+}
+
+.ue-app-shell .ue-workbench-rail {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 14px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--separator-hairline);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.ue-app-shell .ue-workbench-tool-tab {
+  display: flex;
+  width: auto;
+  min-height: 38px;
+  padding: 8px 14px;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 9px;
+  transform: none;
+  color: var(--label-secondary);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.ue-app-shell .ue-workbench-tool-tab:hover:not(.is-active) {
+  background: var(--surface-grouped);
+  color: var(--label-primary);
+}
+
+.ue-app-shell .ue-workbench-tool-tab.is-active {
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .ue-app-shell .ue-workbench-tool-tab svg,
-.ue-app-shell .ue-workbench-tool-tab.is-active svg { width:18px; height:18px; padding:0; border-radius:0; color:inherit; background:transparent; }
-.ue-app-shell .ue-workbench-grid--expanded { grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr); gap:24px; }
-.ue-app-shell .ue-tool-panel { min-width:0; border:1px solid var(--ue-line); border-radius:var(--ue-r-md); box-shadow:none; background:var(--ue-canvas); padding:20px; }
+.ue-app-shell .ue-workbench-tool-tab.is-active svg {
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border-radius: 0;
+  color: inherit;
+  background: transparent;
+}
+
+.ue-app-shell .ue-workbench-grid--expanded {
+  grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+  gap: 20px;
+}
+
+.ue-app-shell .ue-tool-panel {
+  min-width: 0;
+  border: 1px solid var(--separator-hairline);
+  border-radius: 16px;
+  box-shadow: none;
+  background: var(--surface-primary);
+  padding: 20px;
+}
+
 .ue-app-shell .ue-tool-panel::before,
-.ue-app-shell .ue-workbench-hero::before { display:none; }
-.ue-app-shell .ue-tool-panel-head h3 { font-size:16px; font-weight:550; }
-.ue-app-shell .ue-tool-panel-head p { font-size:12px; line-height:1.7; }
-.ue-app-shell .ue-workbench-mini-metrics { display:none; }
+.ue-app-shell .ue-workbench-hero::before {
+  display: none;
+}
+
+.ue-app-shell .ue-tool-panel-head h3 {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--label-primary);
+}
+
+.ue-app-shell .ue-tool-panel-head p {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--label-tertiary);
+}
+
+.ue-app-shell .ue-workbench-mini-metrics {
+  display: none;
+}
+
 .ue-app-shell .ue-section-kicker,
 .ue-app-shell .ue-tool-subsection,
 .ue-app-shell .ue-tool-subsection span,
-.ue-app-shell .ue-workbench-result-meta { color:var(--ue-ink-muted); background:transparent; letter-spacing:0; }
-.ue-app-shell .ue-tool-subsection span { border:1px solid var(--ue-line); }
+.ue-app-shell .ue-workbench-result-meta {
+  color: var(--label-tertiary);
+  background: transparent;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ue-app-shell .ue-tool-subsection span {
+  border: 0;
+  padding: 0;
+}
+
 .ue-app-shell .ue-tool-form input,
 .ue-app-shell .ue-tool-form select,
 .ue-app-shell .ue-tool-result,
-.ue-app-shell .ue-settings-form input { background:var(--ue-surface); border:1px solid var(--ue-line); border-radius:9px; color:var(--ue-ink); box-shadow:none; font-size:13px; }
-.ue-app-shell .ue-tool-result { min-height:130px; resize:vertical; line-height:1.7; }
+.ue-app-shell .ue-settings-form input {
+  background: var(--surface-secondary);
+  border: 1px solid var(--separator-strong);
+  border-radius: 9px;
+  color: var(--label-primary);
+  box-shadow: none;
+  font-size: 13px;
+}
+
+.ue-app-shell .ue-tool-result {
+  min-height: 130px;
+  resize: vertical;
+  line-height: 1.65;
+  font-family: var(--ue-font-mono);
+}
+
 .ue-app-shell .ue-tool-form input:focus,
 .ue-app-shell .ue-tool-form select:focus,
 .ue-app-shell .ue-tool-result:focus,
-.ue-app-shell .ue-settings-form input:focus { border-color:#777; outline:2px solid #dedede; outline-offset:2px; }
+.ue-app-shell .ue-settings-form input:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+/* Flatten nested cards inside Workbench & Library */
 .ue-app-shell .ue-generated-chip,
 .ue-app-shell .ue-preview-row,
 .ue-app-shell .ue-library-overview-card,
-.ue-app-shell .ue-library-guide-card { background:var(--ue-surface); border:1px solid var(--ue-line-soft); box-shadow:none; border-radius:10px; transform:none; }
-.ue-app-shell .ue-workbench-count-pill { background:var(--ue-accent-soft); color:var(--ue-ink-soft); border:0; }
+.ue-app-shell .ue-library-guide-card {
+  background: var(--surface-secondary);
+  border: 1px solid var(--separator-hairline);
+  box-shadow: none;
+  border-radius: 10px;
+  transform: none;
+  color: var(--label-primary);
+}
+
+.ue-app-shell .ue-workbench-count-pill {
+  background: transparent;
+  color: var(--label-tertiary);
+  border: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .ue-app-shell .ue-icon-action--filled,
-.ue-app-shell .ue-icon-action--accent { background:var(--ue-accent); color:#fff; border-color:var(--ue-accent); box-shadow:none; }
-.ue-app-shell .ue-tool-actions .ue-icon-action { width:auto; min-width:36px; padding:9px 12px; gap:7px; }
-.ue-app-shell .ue-tool-actions .ue-icon-action span { display:inline; font-size:13px; }
+.ue-app-shell .ue-icon-action--accent {
+  background: var(--accent);
+  color: #FFFFFF;
+  border-color: var(--accent);
+  box-shadow: none;
+}
+
+.ue-app-shell .ue-tool-actions .ue-icon-action {
+  width: auto;
+  min-width: 36px;
+  padding: 8px 14px;
+  gap: 7px;
+}
+
+.ue-app-shell .ue-tool-actions .ue-icon-action span {
+  display: inline;
+  font-size: 13px;
+}
+
 .ue-app-shell .ue-inspiration-card,
 .ue-app-shell .ue-inspiration-detail,
-.ue-app-shell .ue-inspiration-detail-grid div { background:var(--ue-surface); border:1px solid var(--ue-line); border-radius:12px; box-shadow:none; transform:none; }
-.ue-app-shell .ue-inspiration-card.is-active { background:var(--ue-accent-soft); border-color:#aaa; }
-.ue-app-shell .ue-inspiration-card::before { display:none; }
-.ue-app-shell .ue-inspiration-hero { background:transparent; border:0; padding:0; box-shadow:none; }
-.ue-app-shell .ue-inspiration-hero-metrics { display:none; }
+.ue-app-shell .ue-inspiration-detail-grid div {
+  background: var(--surface-primary);
+  border: 1px solid var(--separator-hairline);
+  border-radius: 12px;
+  box-shadow: none;
+  transform: none;
+  color: var(--label-primary);
+}
 
-/* Library follows title -> search/actions -> content, with optional help. */
-.ue-library-toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; min-width:0; }
-.ue-library-toolbar .ue-workspace-search { flex:1 1 260px; }
-.ue-library-toolbar .ue-library-actions { display:flex; flex-wrap:wrap; gap:6px; margin-left:auto; align-items:center; }
-.ue-library-actions .ue-icon-action:has(span) { width:auto; min-height:36px; height:auto; gap:6px; padding:8px 10px; font-size:13px; }
+.ue-app-shell .ue-inspiration-card.is-active {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+}
+
+.ue-app-shell .ue-inspiration-card::before {
+  display: none;
+}
+
+.ue-app-shell .ue-inspiration-hero {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+.ue-app-shell .ue-inspiration-hero-metrics {
+  display: none;
+}
+
+/* Library: macOS Notes / Grouped Inset List aesthetic */
+.ue-library-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.ue-library-toolbar .ue-workspace-search {
+  flex: 1 1 260px;
+}
+
+.ue-library-toolbar .ue-library-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+  align-items: center;
+}
+
+.ue-library-actions .ue-icon-action:has(span) {
+  width: auto;
+  min-height: 36px;
+  height: auto;
+  gap: 6px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
 .ue-library-actions.is-empty button:disabled,
-.ue-library-actions.is-empty .ue-view-toggle { display:none; }
-.ue-library-more .ue-disclosure-panel { display:grid; gap:2px; }
-.ue-library-more .ue-disclosure-panel > button { display:flex; align-items:center; gap:9px; min-height:38px; width:100%; padding:8px 10px; border-radius:8px; text-align:left; font-size:13px; cursor:pointer; }
-.ue-library-more .ue-disclosure-panel > button:hover:not(:disabled) { background:var(--ue-accent-soft); }
-.ue-library-more .ue-disclosure-panel > button:disabled { opacity:.45; cursor:not-allowed; }
-.ue-workspace-guide { border-block:1px solid var(--ue-line-soft); padding:10px 0; }
-.ue-workspace-guide > summary { padding:4px 0; cursor:pointer; color:var(--ue-ink-muted); font-size:13px; }
-.ue-workspace-guide[open] > summary { margin-bottom:16px; }
-.ue-library-empty-actions { display:flex; justify-content:center; gap:10px; align-items:end; flex-wrap:wrap; margin-top:18px; }
-.ue-library-empty-actions label { display:grid; gap:6px; text-align:left; font-size:13px; }
-.ue-library-empty-actions select { max-width:min(340px,80vw); min-height:36px; padding:8px 12px; border:1px solid var(--ue-line); border-radius:8px; background:var(--ue-surface); }
-.ue-app-shell .ue-library-row { border:0; border-bottom:1px solid var(--ue-line-soft); border-radius:0; box-shadow:none; background:transparent; }
-.ue-app-shell .ue-library-row:hover { background:var(--ue-surface); box-shadow:none; transform:none; }
-.ue-app-shell .ue-library-listing--grid .ue-library-row { border:1px solid var(--ue-line); border-radius:12px; padding:16px; }
-.ue-app-shell .ue-library-row-main { min-width:0; }
-.ue-app-shell .ue-library-row-heading h3 { font-size:14px; font-weight:550; }
+.ue-library-actions.is-empty .ue-view-toggle {
+  display: none;
+}
+
+.ue-library-more .ue-disclosure-panel {
+  display: grid;
+  gap: 2px;
+}
+
+.ue-library-more .ue-disclosure-panel > button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--label-primary);
+  cursor: pointer;
+}
+
+.ue-library-more .ue-disclosure-panel > button:hover:not(:disabled) {
+  background: var(--surface-grouped);
+}
+
+.ue-library-more .ue-disclosure-panel > button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ue-workspace-guide {
+  border-block: 1px solid var(--separator-hairline);
+  padding: 10px 0;
+}
+
+.ue-workspace-guide > summary {
+  padding: 4px 0;
+  cursor: pointer;
+  color: var(--label-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ue-workspace-guide[open] > summary {
+  margin-bottom: 14px;
+}
+
+.ue-library-empty-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  align-items: end;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+.ue-library-empty-actions label {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--label-secondary);
+}
+
+.ue-library-empty-actions select {
+  max-width: min(340px, 80vw);
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 1px solid var(--separator-strong);
+  border-radius: 9px;
+  background: var(--surface-primary);
+  color: var(--label-primary);
+}
+
+.ue-app-shell .ue-library-listing:not(.ue-library-listing--grid) {
+  border-radius: 16px;
+  background: var(--surface-primary);
+  border: 1px solid var(--separator-hairline);
+  overflow: hidden;
+  gap: 0;
+}
+
+.ue-app-shell .ue-library-row {
+  position: relative;
+  border: 0;
+  border-bottom: 1px solid var(--separator-hairline);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: 13px 16px;
+}
+
+.ue-app-shell .ue-library-row:last-child {
+  border-bottom: 0;
+}
+
+.ue-app-shell .ue-library-row:hover {
+  background: var(--surface-secondary);
+  box-shadow: none;
+  transform: none;
+}
+
+.ue-app-shell .ue-library-listing--grid .ue-library-row {
+  background: var(--surface-primary);
+  border: 1px solid var(--separator-hairline);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.ue-app-shell .ue-library-row-main {
+  min-width: 0;
+}
+
+.ue-app-shell .ue-library-row-heading h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--label-primary);
+}
+
 .ue-app-shell .ue-library-row-meta,
 .ue-app-shell .ue-library-token,
 .ue-app-shell .ue-preview-row-side,
-.ue-app-shell .ue-workbench-result-meta { font-size:var(--ue-font-meta); }
+.ue-app-shell .ue-workbench-result-meta {
+  font-size: var(--ue-font-meta);
+  font-variant-numeric: tabular-nums;
+}
 
-.ue-app-shell .ue-library-row-action--copy { width:auto; min-height:36px; height:auto; padding:6px 9px; gap:6px; border-color:transparent; background:transparent; font-size:12px; }
-.ue-app-shell .ue-library-row-main h3 { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.ue-generator-options > summary { overflow-wrap:anywhere; }
-.ue-generator-options-body { display:grid; gap:16px; padding:12px 0 4px; }
-.ue-app-shell .ue-preview-row-side .ue-icon-action:has(span) { width:auto; min-height:32px; padding:6px 9px; gap:5px; font-size:12px; white-space:nowrap; }
+.ue-app-shell .ue-library-row-action--copy {
+  width: auto;
+  min-height: 34px;
+  height: auto;
+  padding: 6px 10px;
+  gap: 6px;
+  border: 1px solid var(--separator-hairline);
+  border-radius: 8px;
+  background: var(--surface-secondary);
+  color: var(--label-primary);
+  font-size: 12px;
+}
 
-/* Settings shares navigation vocabulary, row-based preferences and quiet panels. */
-.ue-settings-sidebar { display:grid; gap:4px; }
-.ue-settings-sidebar a { text-decoration:none; font-size:13px; }
-.ue-app-shell .ue-settings-metrics { display:flex; gap:16px; }
-.ue-app-shell .ue-settings-metrics div { background:transparent; border:0; padding:0; }
-.ue-app-shell .ue-settings-metrics strong { font-size:16px; font-weight:500; }
+.ue-app-shell .ue-library-row-action--copy:hover {
+  background: var(--accent-tint);
+  border-color: color-mix(in srgb, var(--accent) 26%, transparent);
+  color: var(--accent);
+}
+
+.ue-app-shell .ue-library-row-main h3 {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ue-generator-options > summary {
+  overflow-wrap: anywhere;
+  color: var(--label-secondary);
+}
+
+.ue-generator-options-body {
+  display: grid;
+  gap: 16px;
+  padding: 12px 0 4px;
+}
+
+.ue-app-shell .ue-preview-row-side .ue-icon-action:has(span) {
+  width: auto;
+  min-height: 32px;
+  padding: 6px 10px;
+  gap: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Settings: Authentic macOS System Settings Grouped Inset List */
+.ue-settings-sidebar {
+  display: grid;
+  gap: 2px;
+}
+
+.ue-settings-sidebar a {
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.ue-app-shell .ue-settings-metrics {
+  display: flex;
+  gap: 20px;
+}
+
+.ue-app-shell .ue-settings-metrics div {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.ue-app-shell .ue-settings-metrics strong {
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--label-primary);
+}
+
+.ue-app-shell .ue-settings-metrics span {
+  color: var(--label-tertiary);
+}
+
 .ue-app-shell .ue-settings-preferences,
-.ue-app-shell .ue-settings-diagnostics { padding:0; border:0; background:transparent; box-shadow:none; }
-.ue-app-shell .ue-preference-grid { display:flex; flex-direction:column; gap:0; }
-.ue-app-shell .ue-preference-card,
-.ue-app-shell .ue-preference-card.active { min-height:76px; border:0; border-bottom:1px solid var(--ue-line-soft); border-radius:0; background:transparent; padding:14px 0; box-shadow:none; transform:none; }
-.ue-app-shell .ue-preference-card:hover { background:var(--ue-surface); }
-.ue-app-shell .ue-preference-icon { color:var(--ue-ink-soft); background:var(--ue-accent-soft); border:0; }
-.ue-app-shell .ue-preference-copy strong { color:var(--ue-ink); font-size:14px; font-weight:500; }
-.ue-app-shell .ue-preference-copy small { color:var(--ue-ink-muted); line-height:1.6; font-size:12px; }
-.ue-app-shell .ue-toggle-dot { border-color:#b0b0b0; }
-.ue-app-shell .ue-preference-card.active .ue-toggle-dot,
-.ue-app-shell .ue-toggle-row.active .ue-toggle-dot { background:var(--ue-accent); color:#fff; border-color:var(--ue-accent); }
-.ue-app-shell .ue-settings-onboarding-card { background:var(--ue-surface); border:1px solid var(--ue-line); box-shadow:none; border-radius:12px; }
-.ue-app-shell .ue-settings-onboarding-icon { background:var(--ue-accent-soft); color:var(--ue-ink-soft); }
-.ue-app-shell .ue-source-card,
-.ue-app-shell .ue-toggle-row { background:transparent; border-color:var(--ue-line); box-shadow:none; color:var(--ue-ink-soft); }
-.ue-app-shell .ue-source-card.active,
-.ue-app-shell .ue-toggle-row.active { background:var(--ue-accent-soft); color:var(--ue-ink); border-color:#ddd; }
-.ue-app-shell .ue-source-icon { color:var(--ue-ink-soft); background:var(--ue-surface-alt); }
-.ue-app-shell .ue-diagnostic-card.status-ok { background:var(--ue-surface); border-color:var(--ue-line); }
-.ue-app-shell .ue-diagnostic-card.status-ok .ue-diagnostic-title { color:var(--ue-ink-soft); }
-.ue-app-shell .ue-settings-panel-heading h2 { font-size:16px; font-weight:550; }
-.ue-app-shell .ue-settings-panel-heading p { font-size:12px; line-height:1.7; }
+.ue-app-shell .ue-settings-diagnostics {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
 
-/* Organizer and variants reuse gallery controls, without rewriting grid geometry. */
-.ue-dual-operation-lock { border:0; padding:0; margin:0; min-width:0; }
-.ue-dual-operation-lock:disabled { opacity:.65; }
-.ue-app-shell .ue-dual-intro { display:none; }
-.ue-app-shell .ue-dual-pane { background:var(--ue-canvas); border:1px solid var(--ue-line); border-radius:12px; box-shadow:none; }
-.ue-app-shell .ue-dual-pane.is-active { border-color:#a0a0a0; box-shadow:none; }
+/* Theme Segmented Row + Density Row inside Settings */
+.ue-theme-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  border-radius: 16px;
+  background: var(--surface-primary);
+  border: 1px solid var(--separator-hairline);
+}
+
+.ue-theme-setting-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ue-theme-setting-copy strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--label-primary);
+}
+
+.ue-theme-setting-copy small {
+  font-size: 12px;
+  color: var(--label-tertiary);
+}
+
+.ue-theme-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ue-theme-segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ue-app-shell .ue-density-setting {
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  border-radius: 16px;
+  background: var(--surface-primary);
+  border: 1px solid var(--separator-hairline);
+}
+
+/* Grouped Inset List for preference toggles */
+.ue-app-shell .ue-preference-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border-radius: 16px;
+  background: var(--surface-primary);
+  border: 1px solid var(--separator-hairline);
+  overflow: hidden;
+}
+
+.ue-app-shell .ue-preference-card,
+.ue-app-shell .ue-preference-card.active {
+  position: relative;
+  min-height: 68px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 14px 16px;
+  box-shadow: none;
+  transform: none;
+}
+
+.ue-app-shell .ue-preference-card + .ue-preference-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 56px;
+  right: 0;
+  height: 1px;
+  background: var(--separator-hairline);
+}
+
+.ue-app-shell .ue-preference-card:hover {
+  background: var(--surface-secondary);
+}
+
+.ue-app-shell .ue-preference-icon {
+  color: var(--accent);
+  background: var(--accent-tint);
+  border: 0;
+  border-radius: 10px;
+}
+
+.ue-app-shell .ue-preference-copy strong {
+  color: var(--label-primary);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.ue-app-shell .ue-preference-copy small {
+  color: var(--label-tertiary);
+  line-height: 1.55;
+  font-size: 12px;
+}
+
+.ue-app-shell .ue-toggle-dot {
+  border-color: var(--separator-strong);
+  background: var(--surface-grouped);
+}
+
+.ue-app-shell .ue-preference-card.active .ue-toggle-dot,
+.ue-app-shell .ue-toggle-row.active .ue-toggle-dot {
+  background: var(--accent);
+  color: #FFFFFF;
+  border-color: var(--accent);
+}
+
+.ue-app-shell .ue-settings-onboarding-card {
+  background: var(--surface-primary);
+  border: 1px solid var(--separator-hairline);
+  box-shadow: none;
+  border-radius: 16px;
+  margin-bottom: 12px;
+}
+
+.ue-app-shell .ue-settings-onboarding-icon {
+  background: var(--accent-tint);
+  color: var(--accent);
+  border-radius: 10px;
+}
+
+.ue-app-shell .ue-source-card,
+.ue-app-shell .ue-toggle-row {
+  background: var(--surface-secondary);
+  border-color: var(--separator-hairline);
+  box-shadow: none;
+  color: var(--label-secondary);
+  border-radius: 12px;
+}
+
+.ue-app-shell .ue-source-card.active,
+.ue-app-shell .ue-toggle-row.active {
+  background: var(--accent-tint);
+  color: var(--label-primary);
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+.ue-app-shell .ue-source-icon {
+  color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.ue-app-shell .ue-diagnostic-card {
+  background: var(--surface-primary);
+  border-color: var(--separator-hairline);
+  border-radius: 14px;
+}
+
+.ue-app-shell .ue-diagnostic-card.status-ok {
+  background: var(--surface-primary);
+  border-color: var(--separator-hairline);
+}
+
+.ue-app-shell .ue-diagnostic-card.status-ok .ue-diagnostic-title {
+  color: var(--semantic-green);
+}
+
+.ue-app-shell .ue-settings-panel-heading h2 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--label-primary);
+}
+
+.ue-app-shell .ue-settings-panel-heading p {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--label-tertiary);
+}
+
+/* Organizer (DualFolder), Variants, Filter Popover & Trash */
+.ue-dual-operation-lock {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.ue-dual-operation-lock:disabled {
+  opacity: 0.65;
+}
+
+.ue-app-shell .ue-dual-intro {
+  display: none;
+}
+
+.ue-app-shell .ue-dual-pane {
+  background: var(--surface-primary);
+  border: 1px solid var(--separator-hairline);
+  border-radius: 16px;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.ue-app-shell .ue-dual-pane.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
 .ue-app-shell .ue-dual-pane-head,
-.ue-app-shell .ue-dual-pane-actions { background:var(--ue-surface); }
-.ue-app-shell .ue-dual-pane-actions { flex-wrap:wrap; overflow:visible; }
-.ue-app-shell .ue-dual-card { border-color:var(--ue-line); background:var(--ue-canvas); box-shadow:none; }
-.ue-app-shell .ue-dual-card-preview { background:var(--ue-surface); border-color:var(--ue-line-soft); }
-.ue-app-shell .ue-dual-card-resolution { background:var(--ue-accent-soft); color:var(--ue-ink-muted); }
-.ue-app-shell .ue-dual-card-meta { color:var(--ue-ink-muted); }
-.ue-app-shell .ue-dual-card.is-selected { border-color:#555; box-shadow:0 0 0 1px #555; }
-.ue-app-shell .ue-dual-pane > .ue-qol-note { padding:0 12px; }
-.ue-app-shell .ue-dual-pane > .ue-secondary-action { margin:12px; }
-.ue-qol-note { font-size:12px; color:var(--ue-ink-muted); line-height:1.7; margin:8px 0; overflow-wrap:anywhere; }
-.ue-qol-status { font-size:13px; padding:12px 14px; background:var(--ue-surface); border:1px solid var(--ue-line); border-radius:10px; margin:10px 0; line-height:1.7; }
-.ue-qol-disclosure { border-top:1px solid var(--ue-line); padding-top:16px; }
-.ue-qol-disclosure > summary { cursor:pointer; color:var(--ue-ink-soft); font-size:13px; padding:8px 0; }
-.ue-qol-disclosure[open] > summary { margin-bottom:16px; }
-.ue-qol-section-nav { display:flex; flex-wrap:wrap; gap:8px; border-bottom:1px solid var(--ue-line); padding-bottom:14px; }
-.ue-qol-section-nav a { padding:8px 12px; background:var(--ue-surface-alt); border-radius:8px; color:var(--ue-ink-soft); text-decoration:none; font-size:13px; }
-.ue-qol-mode-actions { display:flex; gap:8px; flex-wrap:wrap; }
-.ue-app-shell .ue-variant-card { border:1px solid var(--ue-line); background:var(--ue-canvas); box-shadow:none; transform:none; border-radius:12px; }
-.ue-app-shell .ue-variant-card-topline em { background:var(--ue-accent-soft); color:var(--ue-ink-soft); }
-.ue-variant-tools { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:14px 0; }
-.ue-variant-tools input { border:1px solid var(--ue-line); border-radius:10px; background:var(--ue-surface); padding:10px 12px; max-width:100%; min-width:0; flex:1; }
-.ue-variant-tools select { padding:10px; border:1px solid var(--ue-line); border-radius:9px; background:var(--ue-canvas); }
-.ue-filter-menu { background:var(--ue-canvas); border-radius:14px; border-color:var(--ue-line); box-shadow:var(--ue-shadow-3); backdrop-filter:none; }
+.ue-app-shell .ue-dual-pane-actions {
+  background: var(--surface-secondary);
+  border-color: var(--separator-hairline);
+}
+
+.ue-app-shell .ue-dual-pane-actions {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.ue-app-shell .ue-dual-card {
+  border-color: var(--separator-hairline);
+  background: var(--surface-primary);
+  box-shadow: none;
+  border-radius: 12px;
+}
+
+.ue-app-shell .ue-dual-card-preview {
+  background: var(--surface-secondary);
+  border-color: var(--separator-hairline);
+}
+
+.ue-app-shell .ue-dual-card-resolution {
+  background: transparent;
+  padding: 0;
+  color: var(--label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ue-app-shell .ue-dual-card-meta {
+  color: var(--label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ue-app-shell .ue-dual-card.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.ue-app-shell .ue-dual-pane > .ue-qol-note {
+  padding: 0 12px;
+}
+
+.ue-app-shell .ue-dual-pane > .ue-secondary-action {
+  margin: 12px;
+}
+
+.ue-qol-note {
+  font-size: 12px;
+  color: var(--label-tertiary);
+  line-height: 1.65;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.ue-qol-status {
+  font-size: 13px;
+  padding: 12px 14px;
+  background: var(--surface-primary);
+  border: 1px solid var(--separator-hairline);
+  border-radius: 12px;
+  margin: 10px 0;
+  line-height: 1.65;
+  color: var(--label-primary);
+}
+
+.ue-qol-disclosure {
+  border-top: 1px solid var(--separator-hairline);
+  padding-top: 16px;
+}
+
+.ue-qol-disclosure > summary {
+  cursor: pointer;
+  color: var(--label-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 0;
+}
+
+.ue-qol-disclosure[open] > summary {
+  margin-bottom: 14px;
+}
+
+.ue-qol-section-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid var(--separator-hairline);
+  padding-bottom: 14px;
+}
+
+.ue-qol-section-nav a {
+  padding: 7px 12px;
+  background: var(--surface-grouped);
+  border-radius: 8px;
+  color: var(--label-secondary);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ue-qol-section-nav a:hover {
+  color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.ue-qol-mode-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ue-app-shell .ue-variant-card {
+  border: 1px solid var(--separator-hairline);
+  background: var(--surface-primary);
+  box-shadow: none;
+  transform: none;
+  border-radius: 14px;
+}
+
+.ue-app-shell .ue-variant-card-topline em {
+  background: transparent;
+  padding: 0;
+  color: var(--label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ue-variant-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 14px 0;
+}
+
+.ue-variant-tools input {
+  border: 1px solid var(--separator-strong);
+  border-radius: 10px;
+  background: var(--surface-primary);
+  color: var(--label-primary);
+  padding: 9px 12px;
+  max-width: 100%;
+  min-width: 0;
+  flex: 1;
+}
+
+.ue-variant-tools select {
+  padding: 9px 12px;
+  border: 1px solid var(--separator-strong);
+  border-radius: 9px;
+  background: var(--surface-primary);
+  color: var(--label-primary);
+}
+
+/* Filter Popover, Context Menu & Update Popover: Apple Regular Vibrancy */
+.ue-filter-menu,
+.ue-gallery-context-menu,
+.ue-sidebar-action-menu,
+.ue-update-popover {
+  background: var(--material-regular) !important;
+  backdrop-filter: saturate(190%) blur(26px) !important;
+  -webkit-backdrop-filter: saturate(190%) blur(26px) !important;
+  border: 1px solid var(--material-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--shadow-sheet) !important;
+  color: var(--label-primary) !important;
+}
+
 .ue-filter-chip.active,
-.ue-app-shell .ue-variant-filter-row button.is-active { background:var(--ue-accent-soft); color:var(--ue-ink); border-color:#aaa; box-shadow:none; }
+.ue-app-shell .ue-variant-filter-row button.is-active {
+  background: var(--accent-tint);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+  box-shadow: none;
+}
+
+/* Spatial Stability: keep right-side mode controls anchored in place on desktop
+   instead of collapsing sibling controls and jumping the cursor target. */
 .ue-filter-bar--gallery.is-organizer .ue-gallery-search-box,
 .ue-filter-bar--gallery.is-organizer .ue-toolbar-group--browse,
 .ue-filter-bar--gallery.is-organizer [data-tour-id="gallery-selection"],
-.ue-filter-bar--gallery.is-variants .ue-gallery-search-box { display:none; }
-.ue-filter-bar--gallery.is-organizer .ue-filter-copy { flex:1 1 auto; }
-.ue-filter-bar--gallery.is-organizer .ue-filter-summary { display:none; }
-.ue-filter-bar--gallery.is-organizer .ue-filter-controls--gallery { flex:0 0 auto; width:auto; margin-left:auto; justify-content:flex-end; }
+.ue-filter-bar--gallery.is-variants .ue-gallery-search-box {
+  visibility: hidden;
+  pointer-events: none;
+}
 
-/* Light auxiliary surfaces; dark image viewing remains its own neutral stage. */
-.ue-library-modal .ue-pane-kicker { display:none; }
-.ue-library-modal .ue-pane-copy h2 { margin:0 0 6px; font-size:20px; font-weight:550; }
-.ue-library-modal .ue-pane-copy p { margin:0; font-size:13px; color:var(--ue-ink-muted); }
-.ue-library-modal .ue-library-modal-actions .ue-icon-action { width:auto; min-height:36px; height:auto; padding:8px 12px; gap:7px; font-size:13px; }
-.ue-dialog-form { display:flex; flex-direction:column; gap:18px; min-width:0; }
-.ue-confirm-backdrop .ue-dialog-heading p { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.8; }
+@media (max-width: 960px) {
+  .ue-filter-bar--gallery.is-organizer .ue-gallery-search-box,
+  .ue-filter-bar--gallery.is-organizer .ue-toolbar-group--browse,
+  .ue-filter-bar--gallery.is-organizer [data-tour-id="gallery-selection"],
+  .ue-filter-bar--gallery.is-variants .ue-gallery-search-box {
+    display: none;
+  }
+}
+
+.ue-filter-bar--gallery.is-organizer .ue-filter-copy {
+  flex: 1 0 100%;
+}
+
+.ue-filter-bar--gallery.is-organizer .ue-filter-controls--gallery {
+  flex: 0 1 auto;
+  margin-left: auto;
+  justify-content: flex-end;
+}
+
+/* Gallery List View & Pagination & Metadata Chips */
+.ue-app-shell .ue-gallery-list-row {
+  background: var(--surface-primary);
+  border-color: var(--separator-hairline);
+  border-radius: 14px;
+}
+
+.ue-app-shell .ue-gallery-list-row:hover {
+  border-color: var(--separator-strong);
+}
+
+.ue-app-shell .ue-gallery-meta,
+.ue-app-shell .ue-gallery-resolution-chip,
+.ue-app-shell .ue-pagination-bar {
+  font-variant-numeric: tabular-nums;
+}
+
+.ue-app-shell .ue-gallery-resolution-chip {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--label-tertiary);
+}
+
+/* Shared Light/Dark Modals & Onboarding */
+.ue-library-modal,
+.ue-onboarding-card {
+  background: var(--material-thick);
+  backdrop-filter: saturate(200%) blur(32px);
+  -webkit-backdrop-filter: saturate(200%) blur(32px);
+  border: 1px solid var(--material-border);
+  border-radius: var(--ue-r-sheet);
+  box-shadow: var(--shadow-sheet);
+  color: var(--label-primary);
+}
+
+.ue-library-modal .ue-pane-kicker {
+  display: none;
+}
+
+.ue-library-modal .ue-pane-copy h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--label-primary);
+}
+
+.ue-library-modal .ue-pane-copy p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--label-secondary);
+}
+
+.ue-library-modal .ue-library-modal-actions .ue-icon-action {
+  width: auto;
+  min-height: 36px;
+  height: auto;
+  padding: 8px 14px;
+  gap: 7px;
+  font-size: 13px;
+}
+
+.ue-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.ue-confirm-backdrop .ue-dialog-heading p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+  color: var(--label-secondary);
+}
+
 .ue-library-modal textarea,
 .ue-library-modal select,
-.ue-library-modal input:not([type="file"]) { font-size:13px; border-color:var(--ue-line); background:var(--ue-surface); color:var(--ue-ink); }
-.ue-library-modal textarea:focus-visible,
-.ue-library-modal input:focus-visible { outline:2px solid #777; outline-offset:2px; }
-.ue-library-modal:focus,
-.ue-metadata-modal:focus { outline:none; }
-.ue-app-shell .ue-trash-card { background:transparent; border-color:transparent; box-shadow:none; }
-.ue-app-shell .ue-trash-card.is-selected { background:var(--ue-surface); border-color:#555; box-shadow:0 0 0 1px #555; }
-.ue-app-shell .ue-trash-card-meta,
-.ue-app-shell .ue-trash-card-path { font-size:12px; }
-.ue-app-shell .ue-trash-toolbar { background:var(--ue-canvas); border-color:var(--ue-line); box-shadow:none; }
-.ue-app-shell .ue-trash-toolbar .ue-secondary-btn--accent { background:var(--ue-accent-soft); color:var(--ue-ink); border-color:var(--ue-line); }
+.ue-library-modal input:not([type="file"]) {
+  font-size: 13px;
+  border-color: var(--separator-strong);
+  background: var(--surface-secondary);
+  color: var(--label-primary);
+  border-radius: 9px;
+}
 
-@media(max-width:1320px) {
-  .ue-app-shell .ue-workbench-grid--expanded { grid-template-columns:minmax(0,1fr); }
-  .ue-app-shell .ue-tool-grid--wide { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .ue-app-shell .ue-tool-grid--recipe > label:first-child { grid-column:1 / -1; }
+.ue-library-modal textarea:focus-visible,
+.ue-library-modal input:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }
-@media(max-width:1000px) {
-  .ue-app-shell .ue-settings-layout { grid-template-columns:minmax(0,1fr); }
+
+.ue-library-modal:focus,
+.ue-metadata-modal:focus {
+  outline: none;
 }
-@media(max-width:600px) {
-  .ue-app-shell .ue-settings-hero { align-items:flex-start; flex-wrap:wrap; }
-  .ue-app-shell .ue-tool-panel { padding:16px; }
+
+/* Trash Workspace */
+.ue-app-shell .ue-trash-card {
+  background: var(--surface-primary);
+  border: 1px solid var(--separator-hairline);
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+.ue-app-shell .ue-trash-card.is-selected {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.ue-app-shell .ue-trash-card-meta,
+.ue-app-shell .ue-trash-card-path {
+  font-size: 12px;
+  color: var(--label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ue-app-shell .ue-trash-toolbar {
+  background: var(--material-regular);
+  backdrop-filter: saturate(190%) blur(22px);
+  -webkit-backdrop-filter: saturate(190%) blur(22px);
+  border: 1px solid var(--material-border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-control);
+}
+
+.ue-app-shell .ue-trash-toolbar .ue-secondary-btn--accent {
+  background: var(--accent-tint);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+@media (max-width: 1320px) {
+  .ue-app-shell .ue-workbench-grid--expanded {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ue-app-shell .ue-tool-grid--wide {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ue-app-shell .ue-tool-grid--recipe > label:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 1000px) {
+  .ue-app-shell .ue-settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .ue-app-shell .ue-settings-hero {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .ue-app-shell .ue-tool-panel {
+    padding: 16px;
+  }
   .ue-app-shell .ue-tool-grid--wide,
   .ue-app-shell .ue-inspiration-layout,
-  .ue-app-shell .ue-settings-toggle-grid { grid-template-columns:minmax(0,1fr); }
-  .ue-app-shell .ue-settings-onboarding-card { flex-wrap:wrap; }
-  .ue-library-toolbar .ue-workspace-search { flex:1 0 100%; max-width:none; }
-  .ue-library-toolbar .ue-library-actions { margin-left:0; width:100%; }
-  .ue-app-shell .ue-library-listing--grid { grid-template-columns:minmax(0,1fr); }
-  .ue-library-more { margin-left:auto; }
-  .ue-library-modal { padding:20px; max-height:calc(100dvh - 32px); }
+  .ue-app-shell .ue-settings-toggle-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ue-app-shell .ue-settings-onboarding-card {
+    flex-wrap: wrap;
+  }
+  .ue-library-toolbar .ue-workspace-search {
+    flex: 1 0 100%;
+    max-width: none;
+  }
+  .ue-library-toolbar .ue-library-actions {
+    margin-left: 0;
+    width: 100%;
+  }
+  .ue-app-shell .ue-library-listing--grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ue-library-more {
+    margin-left: auto;
+  }
+  .ue-library-modal {
+    padding: 20px;
+    max-height: calc(100dvh - 32px);
+  }
   .ue-import-mode-grid,
-  .ue-library-template-grid { grid-template-columns:minmax(0,1fr); }
+  .ue-library-template-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

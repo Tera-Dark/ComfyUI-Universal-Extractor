@@ -763,7 +763,7 @@ export const WorkspaceSidebar = ({
             {expandedSidebarGroups.has("categories") ? (
               <div className="ue-tree-list ue-tree-list--compact">
                 <button
-                  className={`ue-tree-item ue-tree-item--compact ${selectedCategory === "" ? "active" : ""}`}
+                  className={`ue-tree-item ue-tree-item--compact ${selectedCategory === "" ? "is-default-filter" : ""}`}
                   onClick={() => onCategorySelect("")}
                 >
                   <Tag size={14} />

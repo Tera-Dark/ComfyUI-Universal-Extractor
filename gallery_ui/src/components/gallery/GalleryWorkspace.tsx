@@ -446,26 +446,41 @@ export const GalleryWorkspace = ({
     return () => scrollContainer.removeEventListener("scroll", handleScroll);
   }, [dualFolderMode, galleryViewMode, activeImages.length, isTrashView, trashItems.length]);
 
+  const hasActiveImages = activeImages.length > 0;
+  const hasTrashItems = trashItems.length > 0;
   useLayoutEffect(() => {
     const gridElement = gridRef.current;
     if (dualFolderMode || !gridElement) {
       setGridWidth(0);
       return;
     }
+    let lastObservedWidth = -1;
     const updateMetrics = () => {
       const gridRect = gridElement.getBoundingClientRect();
-      setGridWidth((previous) => Math.abs(previous - gridRect.width) > 0.5 ? gridRect.width : previous);
+      const roundedWidth = Math.round(gridRect.width * 2) / 2;
+      lastObservedWidth = roundedWidth;
+      setGridWidth((previous) => Math.abs(previous - roundedWidth) >= 1 ? roundedWidth : previous);
       const viewport = gridElement.closest<HTMLElement>(".ue-main-shell");
-      const margin = viewport ? gridRect.top - viewport.getBoundingClientRect().top + viewport.scrollTop - viewport.clientTop : 0;
-      setGridScrollMargin((previous) => Math.abs(previous - margin) > 0.5 ? margin : previous);
+      const rawMargin = viewport ? gridRect.top - viewport.getBoundingClientRect().top + viewport.scrollTop - viewport.clientTop : 0;
+      const roundedMargin = Math.max(0, Math.round(rawMargin));
+      setGridScrollMargin((previous) => Math.abs(previous - roundedMargin) >= 2 ? roundedMargin : previous);
     };
     updateMetrics();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(updateMetrics);
+    // Observe the virtual grid directly for width changes (and dual-folder re-mount),
+    // but short-circuit height-only notifications so scrolling never triggers reflow loops.
+    const observer = new ResizeObserver((entries) => {
+      if (entries.length > 0) {
+        const entryWidth = Math.round(entries[entries.length - 1].contentRect.width * 2) / 2;
+        if (lastObservedWidth >= 0 && Math.abs(entryWidth - lastObservedWidth) < 1) {
+          return;
+        }
+      }
+      updateMetrics();
+    });
     observer.observe(gridElement);
-    if (galleryWorkspaceRef.current) observer.observe(galleryWorkspaceRef.current);
     return () => observer.disconnect();
-  }, [dualFolderMode, galleryViewMode, activeImages.length, isTrashView, trashItems.length]);
+  }, [dualFolderMode, galleryViewMode, hasActiveImages, isTrashView, hasTrashItems]);
   const masonryLayout = useVirtualMasonry({
     images: activeImages,
     requestedColumns: viewportWidth <= 560 ? (mobileDensity === "double" ? 2 : 1) : gridColumns,

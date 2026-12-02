@@ -986,6 +986,22 @@ const en = {
   jobFailed: "Failed",
   jobCancelled: "Cancelled",
   jobCompleted: "Completed",
+  settingsThemeTitle: "Appearance",
+  settingsThemeHint: "Choose light canvas, low-glare dark mode, or match your system.",
+  themeLight: "Light",
+  themeDark: "Dark",
+  themeSystem: "System",
+  themeToggleLabel: "Switch appearance (current: {name})",
+  detailCompareToggle: "Compare",
+  detailCompareExit: "Exit compare",
+  detailComparePick: "Choose image",
+  detailCompareSwap: "Swap left & right",
+  detailCompareSearchPlaceholder: "Search compare image by filename…",
+  detailCompareEmpty: "No matching images to compare",
+  detailCompareNeedMore: "Need at least 2 images in this view to compare",
+  detailCompareLeftBadge: "Left",
+  detailCompareRightBadge: "Right",
+  detailCompareSelectPrompt: "Pick a right-side image to compare",
 } as const;
 
 export default en;

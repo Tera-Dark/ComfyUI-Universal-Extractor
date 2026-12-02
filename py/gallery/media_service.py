@@ -743,6 +743,16 @@ def get_image_metadata(env, relative_path: str) -> dict:
     _, full_path = env.resolve_image_path(normalized)
     metadata = env.get_runtime().processor.extract_metadata(full_path)
     workflow = metadata.get("workflow")
+    summary = env.build_prompt_summary(metadata)
+    recipe = env.extract_generation_recipe(metadata)
+    if not summary.get("size") or recipe.get("width") is None or recipe.get("height") is None:
+        img_w, img_h = env._read_image_dimensions(full_path)
+        if img_w > 0 and img_h > 0:
+            if not summary.get("size"):
+                summary["size"] = f"{img_w}x{img_h}"
+            if recipe.get("width") is None or recipe.get("height") is None:
+                recipe["width"] = img_w
+                recipe["height"] = img_h
     return {
         "asset_id": env.get_asset_identity(relative_path, register=False).get("asset_id", ""),
         "filename": os.path.basename(source_relative_path),
@@ -752,8 +762,8 @@ def get_image_metadata(env, relative_path: str) -> dict:
         "metadata": metadata,
         "workflow": workflow if isinstance(workflow, dict) else None,
         "artist_prompts": env.extract_artist_prompts(metadata),
-        "summary": env.build_prompt_summary(metadata),
-        "recipe": env.extract_generation_recipe(metadata),
+        "summary": summary,
+        "recipe": recipe,
         "state": env.get_image_state(normalized),
     }
 

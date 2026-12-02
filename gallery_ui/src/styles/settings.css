@@ -110,7 +110,7 @@
 
 .ue-preference-card:hover {
   border-color: rgba(161, 161, 170, 0.5);
-  background: #ffffff;
+  background: var(--surface-primary);
   transform: translateY(-1px);
 }
 

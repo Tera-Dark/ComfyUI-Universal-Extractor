@@ -1,34 +1,325 @@
-/* One bounded scroll viewport, explicit space for batch tools, ordered layers. */
-.ue-app-shell { height:100dvh; min-height:0; overflow:hidden; }
-.ue-topbar { flex:0 0 60px; z-index:60; overflow:visible; }
-.ue-body-shell { min-height:0; overflow:hidden; transition:none; }
-.ue-main-shell { min-height:0; scrollbar-gutter:stable; overscroll-behavior:contain; }
-.ue-app-shell .ue-body-shell.has-inspector .ue-main-shell { margin-right:320px; padding-right:clamp(20px,3vw,48px); }
-.ue-app-shell .ue-gallery-inspector-layer { top:60px; width:320px; bottom:0; }
-.ue-app-shell .ue-gallery-inspector { background:#fff; box-shadow:none; border-left:1px solid #e8e8e8; }
-.ue-app-shell .ue-gallery-inspector-summary { background:#f7f7f7; border:1px solid #e8e8e8; }
-.ue-app-shell .ue-gallery-inspector-title, .ue-app-shell .ue-gallery-inspector-title strong { color:#303030; font-weight:500; }
-.ue-app-shell .ue-gallery-inspector-head { background:#fff; backdrop-filter:none; }
-.ue-app-shell .ue-gallery-inspector-quick-actions { display:flex; flex-wrap:wrap; gap:6px; }
-.ue-app-shell .ue-gallery-inspector-quick-actions .ue-icon-action { width:auto; padding:8px 10px; gap:6px; }
-.ue-app-shell .ue-gallery-inspector-quick-actions .ue-icon-action span { display:inline; font-size:12px; }
-.ue-app-shell .ue-gallery-inspector .ue-bulk-tool { background:#fafafa; border:1px solid #eee; box-shadow:none; }
-.ue-app-shell .ue-gallery-card.is-selected { outline:1px solid #555; outline-offset:2px; border-color:transparent; box-shadow:none; background:transparent; }
-.ue-app-shell .ue-gallery-card.is-selected .ue-gallery-caption { background:#f4f4f4; color:#303030; }
-.ue-app-shell .ue-gallery-card.is-selected strong { color:#303030; }
-.ue-selection-box { border:1px solid #707070; background:#33333314; border-radius:3px; box-shadow:none; animation:none; }
-.ue-app-shell .ue-gallery-card .ue-gallery-preview-btn { background:#333; }
-@media(max-width:960px) {
- .ue-app-shell .ue-body-shell.has-inspector .ue-main-shell { margin-right:0; margin-bottom:32dvh; padding-right:16px; }
- .ue-app-shell .ue-gallery-inspector-layer { top:auto; left:0; right:0; bottom:0; width:100%; height:32dvh; }
- .ue-app-shell .ue-gallery-inspector { border-left:0; border-top:1px solid #ddd; box-shadow:none; }
+/* Cupertino Craft Selection & Inspector Layer:
+   Bounded scroll viewport, macOS Inspector chrome, Apple System Blue selection. */
+
+.ue-app-shell {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
 }
-.ue-app-shell .ue-gallery-inspector-tools .ue-icon-action { width:auto; min-width:36px; height:auto; min-height:34px; padding:7px 11px; gap:6px; white-space:nowrap; }
-.ue-app-shell .ue-gallery-inspector-tools .ue-icon-action span { display:inline; font-size:12px; }
-.ue-app-shell .ue-gallery-card.is-selected .ue-gallery-title { color:#303030; font-weight:500; }
-.ue-app-shell .ue-gallery-card.is-selected .ue-gallery-media { box-shadow:none; }
-.ue-app-shell .ue-gallery-card.is-selected:hover { transform:none; }
-.ue-app-shell .ue-gallery-open { background:#383838; border-color:#383838; box-shadow:none; }
-.ue-app-shell .ue-gallery-list-row.is-selected { background:#f5f5f5; border-color:#888; box-shadow:none; }
-.ue-app-shell .ue-gallery-inspector-tools .ue-bulk-tool-field .ue-icon-action { flex:0 0 auto; }
-.ue-app-shell .ue-gallery-card.is-selected .ue-gallery-open { background:#383838; box-shadow:none; }
+
+.ue-topbar {
+  flex: 0 0 56px;
+  z-index: 60;
+  overflow: visible;
+}
+
+.ue-body-shell {
+  min-height: 0;
+  overflow: hidden;
+  transition: none;
+}
+
+.ue-main-shell {
+  min-height: 0;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+.ue-app-shell .ue-body-shell.has-inspector .ue-main-shell,
+.ue-app-shell .ue-body-shell.is-sidebar-collapsed.has-inspector .ue-main-shell {
+  margin-right: 320px;
+  padding-right: 20px;
+}
+
+.ue-app-shell .ue-gallery-inspector-layer {
+  top: 56px;
+  width: 320px;
+  bottom: 0;
+}
+
+/* Cupertino Craft Apple HIG Grouped Inset Inspector */
+.ue-app-shell .ue-gallery-inspector {
+  background: var(--surface-canvas);
+  backdrop-filter: saturate(190%) blur(24px);
+  -webkit-backdrop-filter: saturate(190%) blur(24px);
+  box-shadow: none;
+  border-left: 1px solid var(--separator-hairline);
+  color: var(--label-primary);
+}
+
+.ue-app-shell .ue-gallery-inspector-summary {
+  background: var(--surface-primary);
+  border: 1px solid var(--separator-hairline);
+  border-radius: 12px;
+  margin: 12px 14px;
+  padding: 12px 14px;
+  gap: 5px;
+}
+
+.ue-app-shell .ue-gallery-inspector-summary > span {
+  font-size: 12px;
+  color: var(--label-secondary);
+}
+
+.ue-app-shell .ue-gallery-inspector-summary p {
+  font-size: 12px;
+  color: var(--label-tertiary);
+  line-height: 1.45;
+}
+
+.ue-app-shell .ue-gallery-inspector-title,
+.ue-app-shell .ue-gallery-inspector-title strong {
+  color: var(--label-primary);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ue-app-shell .ue-gallery-inspector-title svg {
+  color: var(--accent);
+}
+
+.ue-app-shell .ue-gallery-inspector-head {
+  background: var(--material-thick);
+  backdrop-filter: saturate(190%) blur(20px);
+  -webkit-backdrop-filter: saturate(190%) blur(20px);
+  border-bottom: 1px solid var(--separator-hairline);
+  padding: 10px 14px;
+}
+
+.ue-app-shell .ue-gallery-inspector-head span {
+  color: var(--label-tertiary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ue-app-shell .ue-gallery-inspector-head strong {
+  color: var(--label-primary);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ue-app-shell .ue-gallery-inspector-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 0 14px 12px;
+}
+
+.ue-app-shell .ue-gallery-inspector-quick-actions .ue-icon-action {
+  width: 100%;
+  min-height: 34px;
+  padding: 7px 10px;
+  justify-content: flex-start;
+  gap: 7px;
+  border: 1px solid var(--separator-hairline);
+  border-radius: 10px;
+  background: var(--surface-primary);
+  color: var(--label-primary);
+  box-shadow: none;
+}
+
+.ue-app-shell .ue-gallery-inspector-quick-actions .ue-icon-action:hover:not(:disabled) {
+  background: var(--surface-grouped);
+  border-color: var(--separator-strong);
+}
+
+.ue-app-shell .ue-gallery-inspector-quick-actions .ue-icon-action--danger {
+  color: var(--semantic-red);
+  background: var(--semantic-red-tint);
+  border-color: transparent;
+}
+
+.ue-app-shell .ue-gallery-inspector-quick-actions .ue-icon-action--danger:hover:not(:disabled) {
+  background: rgba(215, 0, 21, 0.16);
+  border-color: rgba(215, 0, 21, 0.24);
+  color: var(--semantic-red);
+}
+
+.ue-app-shell .ue-gallery-inspector-quick-actions .ue-icon-action span {
+  display: inline;
+  font-size: 12.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ue-app-shell .ue-gallery-inspector-tools {
+  margin: 0 14px 12px;
+  gap: 10px;
+}
+
+.ue-app-shell .ue-gallery-inspector .ue-bulk-tool {
+  background: var(--surface-primary);
+  border: 1px solid var(--separator-hairline);
+  border-radius: 12px;
+  padding: 12px;
+  box-shadow: none;
+}
+
+.ue-app-shell .ue-gallery-inspector .ue-bulk-tool-title {
+  color: var(--label-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ue-app-shell .ue-gallery-inspector .ue-select-field {
+  border: 1px solid var(--separator-hairline);
+  border-radius: 9px;
+  background: var(--surface-canvas);
+}
+
+.ue-app-shell .ue-gallery-inspector .ue-select-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint);
+  background: var(--surface-primary);
+}
+
+.ue-app-shell .ue-gallery-inspector-tools .ue-icon-action--filled,
+.ue-app-shell .ue-gallery-inspector-tools .ue-icon-action--accent {
+  width: 100%;
+  justify-content: center;
+  border-radius: 9px;
+  border: 0;
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.ue-app-shell .ue-gallery-inspector-tools .ue-icon-action--filled:hover:not(:disabled),
+.ue-app-shell .ue-gallery-inspector-tools .ue-icon-action--accent:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.ue-app-shell .ue-gallery-inspector-tools .ue-icon-action--filled:disabled,
+.ue-app-shell .ue-gallery-inspector-tools .ue-icon-action--accent:disabled {
+  background: var(--surface-grouped);
+  color: var(--label-quaternary);
+  opacity: 1;
+}
+
+.ue-app-shell .ue-gallery-inspector-note {
+  margin: 0 14px 18px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--label-tertiary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ue-app-shell .ue-gallery-inspector-note strong {
+  color: var(--label-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Unclipped, razor-sharp Apple System Blue selection frame */
+.ue-app-shell .ue-gallery-card.is-selected {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 0 0 2px var(--accent-tint);
+  background: var(--surface-primary);
+}
+
+.ue-app-shell .ue-gallery-card.is-selected .ue-gallery-caption {
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+.ue-app-shell .ue-gallery-card.is-selected strong {
+  color: var(--accent);
+}
+
+.ue-selection-box {
+  border: 1px solid var(--accent);
+  background: var(--accent-tint);
+  border-radius: 6px;
+  box-shadow: none;
+  animation: none;
+}
+
+.ue-app-shell .ue-gallery-card .ue-gallery-preview-btn {
+  background: rgba(29, 29, 31, 0.72);
+  backdrop-filter: saturate(180%) blur(10px);
+  -webkit-backdrop-filter: saturate(180%) blur(10px);
+  color: #FFFFFF;
+}
+
+@media (max-width: 960px) {
+  .ue-app-shell .ue-body-shell.has-inspector .ue-main-shell {
+    margin-right: 0;
+    margin-bottom: 32dvh;
+    padding-right: 16px;
+  }
+  .ue-app-shell .ue-gallery-inspector-layer {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 32dvh;
+  }
+  .ue-app-shell .ue-gallery-inspector {
+    border-left: 0;
+    border-top: 1px solid var(--separator-hairline);
+    box-shadow: none;
+  }
+}
+
+.ue-app-shell .ue-gallery-inspector-tools .ue-icon-action {
+  width: auto;
+  min-width: 36px;
+  height: auto;
+  min-height: 34px;
+  padding: 7px 11px;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.ue-app-shell .ue-gallery-inspector-tools .ue-icon-action span {
+  display: inline;
+  font-size: 12px;
+}
+
+.ue-app-shell .ue-gallery-card.is-selected .ue-gallery-title {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.ue-app-shell .ue-gallery-card.is-selected .ue-gallery-media {
+  box-shadow: none;
+}
+
+.ue-app-shell .ue-gallery-card.is-selected:hover {
+  transform: none;
+}
+
+.ue-app-shell .ue-gallery-open {
+  background: rgba(29, 29, 31, 0.74);
+  backdrop-filter: saturate(180%) blur(12px);
+  -webkit-backdrop-filter: saturate(180%) blur(12px);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #FFFFFF;
+  box-shadow: none;
+}
+
+.ue-app-shell .ue-gallery-list-row.is-selected {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+  box-shadow: none;
+}
+
+.ue-app-shell .ue-gallery-inspector-tools .ue-bulk-tool-field .ue-icon-action {
+  flex: 0 0 auto;
+}
+
+.ue-app-shell .ue-gallery-card.is-selected .ue-gallery-open {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: none;
+}

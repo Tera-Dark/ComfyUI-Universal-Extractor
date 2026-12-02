@@ -42,9 +42,19 @@ export const masonryImageKey = (image: ImageRecord) => JSON.stringify([
   image.size, image.created_at,
 ]);
 
-export const getEffectiveMasonryColumns = (requestedColumns: number, availableWidth: number, gap: number) => {
+export const getEffectiveMasonryColumns = (
+  requestedColumns: number,
+  availableWidth: number,
+  gap: number,
+  viewportWidth?: number,
+) => {
+  const isDesktopViewport = viewportWidth !== undefined && viewportWidth > 960;
   const minCardWidth =
-    availableWidth <= 560 ? MIN_CARD_WIDTH_MOBILE : availableWidth <= 960 ? MIN_CARD_WIDTH_TABLET : MIN_CARD_WIDTH_DESKTOP;
+    availableWidth <= 560
+      ? MIN_CARD_WIDTH_MOBILE
+      : availableWidth <= 960 && !isDesktopViewport
+        ? MIN_CARD_WIDTH_TABLET
+        : MIN_CARD_WIDTH_DESKTOP;
   const maxColumnsForWidth = Math.max(1, Math.floor((availableWidth + gap) / (minCardWidth + gap)));
   return Math.max(1, Math.min(requestedColumns, maxColumnsForWidth));
 };
@@ -110,8 +120,8 @@ export const useVirtualMasonry = ({
 }) => {
   const availableWidth = gridWidth > 0 ? gridWidth : Math.max(320, viewportWidth - 32);
   const columnCount = useMemo(
-    () => getEffectiveMasonryColumns(requestedColumns, availableWidth, gap),
-    [availableWidth, gap, requestedColumns],
+    () => getEffectiveMasonryColumns(requestedColumns, availableWidth, gap, viewportWidth),
+    [availableWidth, gap, requestedColumns, viewportWidth],
   );
   const columnWidth = useMemo(
     () => getMasonryColumnWidth(availableWidth, columnCount, gap),
@@ -144,7 +154,7 @@ export const useVirtualMasonry = ({
     scrollMargin,
     gap,
     lanes: columnCount,
-    overscan: Math.max(columnCount * 3, 8),
+    overscan: Math.max(columnCount * 8, 48),
     useAnimationFrameWithResizeObserver: true,
     laneAssignmentMode: "estimate",
   });
@@ -152,6 +162,8 @@ export const useVirtualMasonry = ({
   const measuredColumnWidth = useRef(columnWidth);
   const measuredDensity = useRef(density);
   const browseAnchor = useRef<{ key: string | number | bigint; offset: number } | null>(null);
+  const virtualItems = virtualizer.getVirtualItems();
+
   useLayoutEffect(() => {
     if (Math.abs(measuredColumnWidth.current - columnWidth) > 0.5 || measuredDensity.current !== density) {
       // Cached card heights (and their cached lanes) belong to the old width.
@@ -169,11 +181,10 @@ export const useVirtualMasonry = ({
       }
     }
     const offset = virtualizer.scrollOffset ?? 0;
-    const anchor = virtualizer.getVirtualItems().find((item) => item.end >= offset);
+    const anchor = virtualItems.find((item) => item.end >= offset);
     browseAnchor.current = anchor ? { key: anchor.key, offset: anchor.start - offset } : null;
-  });
+  }, [columnWidth, density, keys, virtualItems, virtualizer]);
 
-  const virtualItems = virtualizer.getVirtualItems();
   const items = useMemo<VirtualMasonryItem[]>(
     () =>
       mapVirtualMasonryItems({

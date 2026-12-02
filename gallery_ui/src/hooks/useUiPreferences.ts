@@ -6,6 +6,7 @@ import { readStorageItem, writeStorageItem } from "../utils/safeStorage";
 const STORAGE_KEY = "universal-extractor:ui-preferences";
 
 export const DEFAULT_UI_PREFERENCES: UiPreferences = {
+  themeMode: "light",
   interfaceDensity: "standard",
   defaultSelectionMode: false,
   collapseSidebarOnLaunch: false,
@@ -17,7 +18,12 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
 export const readStoredUiPreferences = (): UiPreferences => {
   try {
     const parsed = JSON.parse(readStorageItem(STORAGE_KEY) || "{}") as Partial<UiPreferences>;
+    const themeMode =
+      parsed.themeMode === "dark" || parsed.themeMode === "system" || parsed.themeMode === "light"
+        ? parsed.themeMode
+        : DEFAULT_UI_PREFERENCES.themeMode;
     return {
+      themeMode,
       interfaceDensity: parsed.interfaceDensity === "compact" ? "compact" : "standard",
       defaultSelectionMode: typeof parsed.defaultSelectionMode === "boolean" ? parsed.defaultSelectionMode : DEFAULT_UI_PREFERENCES.defaultSelectionMode,
       collapseSidebarOnLaunch: typeof parsed.collapseSidebarOnLaunch === "boolean" ? parsed.collapseSidebarOnLaunch : DEFAULT_UI_PREFERENCES.collapseSidebarOnLaunch,

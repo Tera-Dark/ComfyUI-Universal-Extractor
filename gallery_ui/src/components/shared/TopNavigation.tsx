@@ -8,11 +8,14 @@ import {
   LayoutGrid,
   Library,
   Loader2,
+  Monitor,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
   Search,
   Settings,
+  Sun,
   Wrench,
 } from "lucide-react";
 
@@ -20,7 +23,7 @@ import { DisclosureMenu } from "./DisclosureMenu";
 import { useI18n } from "../../i18n/I18nProvider";
 import { galleryApi } from "../../services/galleryApi";
 import type { Locale } from "../../i18n/translations";
-import type { ReleaseNotesResponse, UpdateStatus, WorkspaceTab } from "../../types/universal-gallery";
+import type { ReleaseNotesResponse, ThemeMode, UpdateStatus, WorkspaceTab } from "../../types/universal-gallery";
 import { FloatingLayerPortal, useDismissableLayer, type FloatingMenuPosition } from "../../utils/interaction";
 
 interface TopNavigationProps {
@@ -32,6 +35,8 @@ interface TopNavigationProps {
   onRefresh: () => void;
   sidebarCollapsed: boolean;
   onSidebarToggle: () => void;
+  themeMode?: ThemeMode;
+  onThemeModeChange?: (mode: ThemeMode) => void;
 }
 
 export const TopNavigation = ({
@@ -43,6 +48,8 @@ export const TopNavigation = ({
   onRefresh,
   sidebarCollapsed,
   onSidebarToggle,
+  themeMode = "light",
+  onThemeModeChange,
 }: TopNavigationProps) => {
   const { locale, setLocale, t } = useI18n();
   const [searchExpanded, setSearchExpanded] = useState(false);
@@ -233,6 +240,22 @@ export const TopNavigation = ({
             </label>
           </div>
         ) : null}
+
+        {onThemeModeChange ? (() => {
+          const nextMode: ThemeMode = themeMode === "light" ? "dark" : themeMode === "dark" ? "system" : "light";
+          const modeLabel = t(themeMode === "dark" ? "themeDark" : themeMode === "system" ? "themeSystem" : "themeLight");
+          const label = t("themeToggleLabel", { name: modeLabel });
+          return (
+            <button
+              className="ue-topbar-icon-btn ue-theme-toggle"
+              onClick={() => onThemeModeChange(nextMode)}
+              aria-label={label}
+              title={label}
+            >
+              {themeMode === "dark" ? <Moon size={16} /> : themeMode === "system" ? <Monitor size={16} /> : <Sun size={16} />}
+            </button>
+          );
+        })() : null}
 
         <button
           className="ue-topbar-icon-btn ue-locale-toggle"

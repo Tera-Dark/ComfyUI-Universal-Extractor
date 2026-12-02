@@ -336,3 +336,100 @@ test("LoRA stack capability is advertised on probe and receipt to block stale Co
     assert.equal(receipt.loraStackProtocol, 2);
     assert.deepEqual(node.loras.map((item) => item.name), ["new"]);
 });
+
+test("skips Prompt (LoraManager) and non-stack nodes and targets Lora Loader inside a subgraph", async () => {
+    const promptNode = {
+        title: "02 · 正向提示词 + 自动触发词",
+        comfyClass: "Prompt (LoraManager)",
+        type: "Prompt (LoraManager)",
+        widgets: [{ name: "text", value: "keep my positive prompt intact" }],
+    };
+    const saveNode = {
+        title: "Save Image (LoraManager)",
+        comfyClass: "Save Image (LoraManager)",
+        type: "Save Image (LoraManager)",
+        widgets: [{ name: "filename_prefix", value: "Anima" }],
+    };
+    const subgraphLoraNode = createNode("可选 MOSS Base LoRA", [
+        { name: "existing_style", strength: 0.6, clipStrength: 0.6, active: true },
+    ], "<lora:existing_style:0.6>");
+    const subgraph = {
+        id: "sg-moss",
+        _nodes: [promptNode, subgraphLoraNode],
+        dirtyCount: 0,
+        setDirtyCanvas() { this.dirtyCount++; },
+    };
+    subgraphLoraNode.graph = subgraph;
+
+    const sent = [];
+    const listeners = new Set();
+    const channels = [];
+    let extension;
+    class TestChannel {
+        constructor() { channels.push(this); }
+        postMessage(message) {
+            sent.push(message);
+            for (const listener of listeners) listener(message);
+        }
+        close() {}
+    }
+    const storage = new Map();
+    const window = {
+        __COMFYUI_FRONTEND_VERSION__: "1.47.0",
+        location: { origin: "http://comfy.local", href: "http://comfy.local/" },
+        sessionStorage: {
+            getItem: (key) => storage.get(key) || null,
+            setItem: (key, value) => storage.set(key, value),
+        },
+        localStorage: { getItem: () => null },
+        BroadcastChannel: TestChannel,
+        setTimeout,
+        addEventListener() {},
+    };
+    const document = {
+        getElementById: () => ({}),
+        querySelectorAll: () => [],
+        visibilityState: "visible",
+        hasFocus: () => true,
+        addEventListener() {},
+    };
+    const app = {
+        registerExtension: (value) => { extension = value; },
+        graph: {
+            _nodes: [saveNode, promptNode],
+            _subgraphs: new Map([["sg-moss", subgraph]]),
+            setDirtyCanvas() {},
+        },
+        canvas: { selected_nodes: {}, setDirty() {}, draw() {} },
+    };
+    runInNewContext(source, {
+        __app: app, window, document, BroadcastChannel: TestChannel,
+        MutationObserver: class { observe() {} },
+        setTimeout, console,
+    }, { filename: "top_menu_extension.js" });
+    await new Promise((resolve) => setImmediate(resolve));
+    await extension.setup();
+    const instanceId = storage.get("universal-extractor:comfy-instance-id");
+    const ack = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("timeout")), 1800);
+        listeners.add((msg) => {
+            if (msg.type === "universal-extractor:lora-stack-delivered" && msg.payloadId === "sg-send") {
+                clearTimeout(timer);
+                resolve(msg);
+            }
+        });
+        channels[1].onmessage({
+            data: {
+                type: "universal-extractor:lora-stack-message",
+                targetInstanceId: instanceId,
+                payload: { id: "sg-send", mode: "append", loraManager: { detected: true, loras: [incoming("new_moss_lora", 0.75, 0.75)] } },
+            },
+        });
+    });
+
+    assert.equal(ack.ok, true);
+    assert.equal(ack.summary.target, "可选 MOSS Base LoRA");
+    assert.equal(promptNode.widgets[0].value, "keep my positive prompt intact");
+    assert.deepEqual(subgraphLoraNode.loras.map((item) => item.name), ["existing_style", "new_moss_lora"]);
+    assert.ok(subgraph.dirtyCount > 0, "subgraph canvas is marked dirty");
+});

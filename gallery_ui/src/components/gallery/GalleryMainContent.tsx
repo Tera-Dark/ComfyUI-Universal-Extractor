@@ -1,4 +1,4 @@
-import type { FormEvent, MouseEvent, MutableRefObject, RefObject } from "react";
+import { memo, useCallback, type FormEvent, type MouseEvent, type MutableRefObject, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import {
   CheckSquare,
@@ -60,6 +60,188 @@ interface GalleryMainContentProps {
   onPageJump: (formData: FormData) => void;
 }
 
+const assignCardElement = (
+  cardRefs: MutableRefObject<Record<string, HTMLElement | null>>,
+  relativePath: string,
+  element: HTMLElement | null,
+) => {
+  cardRefs.current[relativePath] = element;
+};
+
+interface VirtualMasonryCardProps {
+  image: ImageRecord;
+  index: number;
+  top: number;
+  left: number;
+  width: number;
+  lane: number;
+  height?: number;
+  mediaRatio?: number;
+  selected: boolean;
+  located: boolean;
+  priority: boolean;
+  selectionMode: boolean;
+  locale: string;
+  registerCardElement: (relativePath: string, element: HTMLElement | null) => void;
+  isDraggingSelectionRef: MutableRefObject<boolean>;
+  onOpenDetail: (image: ImageRecord) => void;
+  onOpenWorkflow: (image: ImageRecord) => Promise<void>;
+  onUpdateImageState: (relativePath: string, updates: Record<string, unknown>) => Promise<void>;
+  onImageSelectionClick: (
+    relativePath: string,
+    event?: Pick<MouseEvent, "shiftKey" | "ctrlKey" | "metaKey">,
+  ) => void;
+  onOpenContextMenu: (event: MouseEvent, image: ImageRecord) => void;
+}
+
+const VirtualMasonryCard = memo(({
+  image,
+  index,
+  top,
+  left,
+  width,
+  lane,
+  height,
+  mediaRatio,
+  selected,
+  located,
+  priority,
+  selectionMode,
+  locale,
+  registerCardElement,
+  isDraggingSelectionRef,
+  onOpenDetail,
+  onOpenWorkflow,
+  onUpdateImageState,
+  onImageSelectionClick,
+  onOpenContextMenu,
+}: VirtualMasonryCardProps) => {
+  const { t } = useI18n();
+
+  // Stable ref callback per image path: never detaches/re-measures on scroll frames.
+  const bindCardRef = useCallback((element: HTMLElement | null) => {
+    registerCardElement(image.relative_path, element);
+  }, [image.relative_path, registerCardElement]);
+
+  const handleOpen = useCallback((nextImage: ImageRecord, event: MouseEvent<HTMLElement>) => {
+    if (selectionMode) {
+      onImageSelectionClick(nextImage.relative_path, event);
+      return;
+    }
+    if (isDraggingSelectionRef.current) {
+      return;
+    }
+    onOpenDetail(nextImage);
+  }, [isDraggingSelectionRef, onImageSelectionClick, onOpenDetail, selectionMode]);
+
+  const imgWidth = Number(image.width ?? 0);
+  const imgHeight = Number(image.height ?? 0);
+  const resolution = imgWidth > 0 && imgHeight > 0 ? `${imgWidth} × ${imgHeight}` : "";
+  const mediaAspectStyle = { aspectRatio: `1 / ${mediaRatio ?? getMasonryImageHeightRatio(image)}` };
+  const roundedLeft = Math.round(left);
+  const roundedTop = Math.round(top);
+
+  return (
+    <article
+      className={`ue-gallery-card ${selected ? "is-selected" : ""} ${located ? "is-located" : ""}`}
+      data-tour-id={index === 0 ? "gallery-card" : undefined}
+      data-index={index}
+      data-lane={lane}
+      style={{
+        top: 0,
+        left: 0,
+        transform: `translate3d(${roundedLeft}px, ${roundedTop}px, 0)`,
+        width: `${width}px`,
+        height: height === undefined ? undefined : `${height}px`,
+      }}
+      onContextMenu={(event) => onOpenContextMenu(event, image)}
+      ref={bindCardRef}
+    >
+      <div className="ue-gallery-media" style={mediaAspectStyle}>
+        <GalleryCardImage
+          image={image}
+          priority={priority}
+          onOpenDetail={handleOpen}
+        />
+
+        <button
+          className={`ue-select-btn ${selected ? "active" : ""} ${selectionMode ? "is-selecting" : ""}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onImageSelectionClick(image.relative_path, event);
+          }}
+          aria-label={selected ? t("galleryDeselectImage") : t("gallerySelectImage")}
+          title={selected ? t("galleryDeselectImage") : t("gallerySelectImage")}
+        >
+          {selected ? <CheckSquare size={13} /> : <Square size={13} />}
+        </button>
+
+        <div className={`ue-gallery-actions ${selectionMode ? "is-selecting" : ""}`}>
+          <button
+            className="ue-send-btn"
+            data-tour-id={index === 0 ? "gallery-workflow" : undefined}
+            onClick={(event) => {
+              event.stopPropagation();
+              void onOpenWorkflow(image);
+            }}
+            aria-label={t("modalOpenWorkflow")}
+            title={t("modalOpenWorkflow")}
+          >
+            <Send size={13} />
+          </button>
+
+          <button
+            className="ue-board-btn"
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpenContextMenu(event, image);
+            }}
+            aria-label={t("moreActions")}
+            title={t("moreActions")}
+          >
+            <MoreHorizontal size={13} />
+          </button>
+
+          <button
+            className={`ue-pin-btn ${image.pinned ? "active" : ""}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              void onUpdateImageState(image.relative_path, { pinned: !image.pinned });
+            }}
+            aria-label={image.pinned ? t("galleryUnpin") : t("galleryPin")}
+            title={image.pinned ? t("galleryUnpin") : t("galleryPin")}
+          >
+            <Pin size={13} fill={image.pinned ? "currentColor" : "none"} />
+          </button>
+        </div>
+      </div>
+
+      <button
+        className="ue-gallery-body"
+        onClick={(event) => handleOpen(image, event)}
+      >
+        <span className="ue-gallery-title" title={image.title || image.filename}>
+          {image.title || image.filename}
+        </span>
+        <span className="ue-gallery-meta">
+          <span>{formatCompactDate(image.created_at, locale)}</span>
+          <i aria-hidden="true">·</i>
+          <span>{formatFileSize(image.size)}</span>
+          {resolution ? (
+            <>
+              <i aria-hidden="true">·</i>
+              <span className="ue-gallery-resolution-chip">{resolution}</span>
+            </>
+          ) : null}
+          {image.category ? <span className="ue-gallery-category-chip" title={image.category}>{image.category}</span> : null}
+        </span>
+      </button>
+    </article>
+  );
+});
+
+VirtualMasonryCard.displayName = "VirtualMasonryCard";
+
 const SelectionBoxOverlay = ({ selectionEnabled, selectionBox }: { selectionEnabled: boolean; selectionBox: SelectionBoxState | null }) => {
   if (!selectionEnabled || !selectionBox || typeof document === "undefined") {
     return null;
@@ -70,9 +252,9 @@ const SelectionBoxOverlay = ({ selectionEnabled, selectionBox }: { selectionEnab
       className="ue-selection-box"
       style={{
         left: Math.min(selectionBox.startX, selectionBox.currentX),
-        top: Math.max(60,Math.min(selectionBox.startY - (selectionBox.scrollDelta ?? 0), selectionBox.currentY)),
+        top: Math.max(56, Math.min(selectionBox.startY - (selectionBox.scrollDelta ?? 0), selectionBox.currentY)),
         width: Math.abs(selectionBox.currentX - selectionBox.startX),
-        height: Math.max(0,Math.min(window.innerHeight,Math.max(selectionBox.startY - (selectionBox.scrollDelta ?? 0),selectionBox.currentY))-Math.max(60,Math.min(selectionBox.startY - (selectionBox.scrollDelta ?? 0),selectionBox.currentY))),
+        height: Math.max(0, Math.min(window.innerHeight, Math.max(selectionBox.startY - (selectionBox.scrollDelta ?? 0), selectionBox.currentY)) - Math.max(56, Math.min(selectionBox.startY - (selectionBox.scrollDelta ?? 0), selectionBox.currentY))),
       }}
     />,
     document.body,
@@ -107,6 +289,10 @@ export const GalleryMainContent = ({
   onPageJump,
 }: GalleryMainContentProps) => {
   const { t, locale } = useI18n();
+
+  const registerCardElement = useCallback((relativePath: string, element: HTMLElement | null) => {
+    assignCardElement(cardRefs, relativePath, element);
+  }, [cardRefs]);
 
   const openBoardPickerForImage = (image: ImageRecord, selected: boolean) => {
     if (selected && pageSelectedPaths.length > 1) {
@@ -270,117 +456,31 @@ export const GalleryMainContent = ({
             className="ue-gallery-grid ue-gallery-grid--virtual"
             style={{ height: `${masonryLayout.totalHeight}px` }}
           >
-            {masonryLayout.items.map(({ image, index, top, left, width, lane, height, mediaRatio }) => {
-              const selected = pageSelectedPaths.includes(image.relative_path);
-
-                const imgWidth = Number(image.width ?? 0);
-                const imgHeight = Number(image.height ?? 0);
-                const resolution = imgWidth > 0 && imgHeight > 0 ? `${imgWidth} × ${imgHeight}` : "";
-                // Reserve the media height before a lazy thumbnail decodes. In
-                // particular, files without width/height must not grow as the
-                // user scrolls toward the last masonry lane.
-                const mediaAspectStyle = { aspectRatio: `1 / ${mediaRatio ?? getMasonryImageHeightRatio(image)}` };
-
-                return (
-                  <article
-                    key={image.relative_path}
-                    className={`ue-gallery-card ${selected ? "is-selected" : ""} ${highlightPath === image.relative_path ? "is-located" : ""}`}
-                    data-tour-id={index === 0 ? "gallery-card" : undefined}
-                    data-index={index}
-                    data-lane={lane}
-                    style={{ top: `${top}px`, left: `${left}px`, width: `${width}px`, height: height === undefined ? undefined : `${height}px` }}
-                    onContextMenu={(event) => onOpenContextMenu(event, image)}
-                    ref={(element) => {
-                      cardRefs.current[image.relative_path] = element;
-                      masonryLayout.measureElement(element);
-                    }}
-                  >
-                    <div className="ue-gallery-media" style={mediaAspectStyle}>
-                      <GalleryCardImage
-                        image={image}
-                        priority={index < effectiveColumns * 2}
-                        onOpenDetail={(nextImage, event) => {
-                          if (selectionMode) {
-                            onImageSelectionClick(nextImage.relative_path, event);
-                            return;
-                          }
-                          if (isDraggingSelectionRef.current) {
-                            return;
-                          }
-                          onOpenDetail(nextImage);
-                        }}
-                      />
-
-                      <div className={`ue-gallery-actions ${selectionMode ? "is-selecting" : ""}`}>
-                        <button
-                          className="ue-send-btn"
-                          data-tour-id={index === 0 ? "gallery-workflow" : undefined}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void onOpenWorkflow(image);
-                          }}
-                          aria-label={t("modalOpenWorkflow")}
-                          title={t("modalOpenWorkflow")}
-                        >
-                          <Send size={13} />
-                        </button>
-                        <button
-                          className={`ue-select-btn ${selected ? "active" : ""}`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onImageSelectionClick(image.relative_path, event);
-                          }}
-                          aria-label={selected ? t("galleryDeselectImage") : t("gallerySelectImage")}
-                          title={selected ? t("galleryDeselectImage") : t("gallerySelectImage")}
-                        >
-                          {selected ? <CheckSquare size={13} /> : <Square size={13} />}
-                        </button>
-
-                        <button className="ue-board-btn" onClick={(event) => { event.stopPropagation(); onOpenContextMenu(event, image); }} aria-label={t("moreActions")} title={t("moreActions")}><MoreHorizontal size={13} /></button>
-
-                        <button
-                          className={`ue-pin-btn ${image.pinned ? "active" : ""}`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void onUpdateImageState(image.relative_path, { pinned: !image.pinned });
-                          }}
-                          aria-label={image.pinned ? t("galleryUnpin") : t("galleryPin")}
-                          title={image.pinned ? t("galleryUnpin") : t("galleryPin")}
-                        >
-                          <Pin size={13} fill={image.pinned ? "currentColor" : "none"} />
-                        </button>
-                      </div>
-
-
-                    </div>
-
-                    <button
-                      className="ue-gallery-body"
-                      onClick={(event) => {
-                        if (selectionMode) {
-                          onImageSelectionClick(image.relative_path, event);
-                          return;
-                        }
-                        if (isDraggingSelectionRef.current) {
-                          return;
-                        }
-                        onOpenDetail(image);
-                      }}
-                    >
-                      <span className="ue-gallery-title" title={image.title || image.filename}>
-                        {image.title || image.filename}
-                      </span>
-                      <span className="ue-gallery-meta">
-                        <span>{formatCompactDate(image.created_at, locale)}</span>
-                        <i aria-hidden="true">·</i>
-                        <span>{formatFileSize(image.size)}</span>
-                        {resolution ? <span className="ue-gallery-resolution-chip">{resolution}</span> : null}
-                        {image.category ? <span className="ue-gallery-category-chip" title={image.category}>{image.category}</span> : null}
-                      </span>
-                    </button>
-                  </article>
-                );
-            })}
+            {masonryLayout.items.map(({ image, index, top, left, width, lane, height, mediaRatio }) => (
+              <VirtualMasonryCard
+                key={image.relative_path}
+                image={image}
+                index={index}
+                top={top}
+                left={left}
+                width={width}
+                lane={lane}
+                height={height}
+                mediaRatio={mediaRatio}
+                selected={pageSelectedPaths.includes(image.relative_path)}
+                located={highlightPath === image.relative_path}
+                priority={index < effectiveColumns * 2}
+                selectionMode={selectionMode}
+                locale={locale}
+                registerCardElement={registerCardElement}
+                isDraggingSelectionRef={isDraggingSelectionRef}
+                onOpenDetail={onOpenDetail}
+                onOpenWorkflow={onOpenWorkflow}
+                onUpdateImageState={onUpdateImageState}
+                onImageSelectionClick={onImageSelectionClick}
+                onOpenContextMenu={onOpenContextMenu}
+              />
+            ))}
           </div>
           <SelectionBoxOverlay selectionEnabled={selectionEnabled} selectionBox={selectionBox} />
         </div>

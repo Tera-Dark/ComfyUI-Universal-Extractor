@@ -1,0 +1,76 @@
+{
+  "version": "1.9.0",
+  "date": "2026-12-02",
+  "locales": {
+    "zh-CN": [
+      {
+        "title": "大屏看图零闪烁与双图对比",
+        "items": [
+          "重构大屏看图为常驻门户与 24 张原图 LRU 内存解码缓存（预加载相邻 ±2 张），上下翻页无白闪、无重挂载跳动。",
+          "大屏顶部新增暗色毛玻璃文件名胶囊，实时显示当前文件名、分辨率与体积，切换图片一目了然。",
+          "新增可选「双图对比」模式：支持左右同屏查看、同步滚轮缩放与拖拽平移、交换左右图，并可通过文件名搜索或缩略图选择器自由切换右侧对比图。",
+          "修复大屏底部「更多操作」悬停白底白字反色问题，提升通知层 z-index 并为「复制正面提示词」增加原地勾选反馈与剪贴板兜底。"
+        ]
+      },
+      {
+        "title": "Cupertino Craft 苹果风视觉与交互打磨",
+        "items": [
+          "全站升级为 Cupertino Craft (Apple HIG) 语义化设计系统，新增浅色 / 深色 / 跟随系统三种外观主题，顶部栏与设置页均可一键切换。",
+          "优化瀑布流滚动与悬停稳定性：关闭滚动容器锚定、扩大单页预渲染缓冲、移除卡片悬停 GPU 合成层拆建，消除滚动上下抽搐与悬停闪烁。",
+          "修复选择模式三大体验问题：桌面端打开右侧批量面板不再暴跌至 3 列，蓝框完整不被裁切，勾选角标固定至卡片左上角，右侧检视器重做为分组内嵌样式。",
+          "固定工具栏按钮空间位置（列表/双栏/变体切换不跑位），合并重复目录标题并修正侧栏双蓝高亮；后台分析任务静默合并且大屏按需加载关联变体，不再弹窗刷屏。"
+        ]
+      },
+      {
+        "title": "ComfyUI 新版适配、配方解析与 LoRA 桥接",
+        "items": [
+          "新增同源保护的后端 WebSocket 桥接中继，解决 ComfyUI Desktop 与外部浏览器之间 BroadcastChannel 隔离导致的工作流/LoRA 发送失败。",
+          "增强 LoRA Manager v1.2.3 与 ComfyUI 子图（Subgraphs）适配：递归定位真实可写 LoRA 节点并排除 Prompt (LoraManager) / Save Image 等非堆节点。",
+          "升级后端配方解析引擎：完整支持子图、JoinStringMulti、StringConstantMultiline、PreviewAny、ComfySwitchNode、ResolutionPreset、仅含 workflow 的 PNG、A1111 parameters，以及 Lora Randomizer 经 ShowText 输出的随机画风 LoRA 提取。"
+        ]
+      },
+      {
+        "title": "升级说明",
+        "items": [
+          "升级前请先停止 ComfyUI 并备份 data 目录，完整替换插件代码与 gallery_ui/dist 后重启 ComfyUI，并在浏览器中强制刷新 ComfyUI 主界面与图库页面。",
+          "保留用户 JSON 状态、词库与 catalog.sqlite3 资源身份，切勿删除或用默认文件覆盖用户 data 目录。"
+        ]
+      }
+    ],
+    "en": [
+      {
+        "title": "Zero-flash fullscreen viewer and side-by-side compare",
+        "items": [
+          "Keep the fullscreen lightbox portal and image node mounted across navigation with a 24-image in-memory LRU decoded cache and ±2 neighbor preloading for instant, flicker-free switching.",
+          "Add a dark-vibrancy top filename pill showing the active filename, dimensions, and file size so every image change is immediately visible.",
+          "Add optional Side-by-Side Compare mode with synchronized zoom/pan, quick left/right swap, and a filename-searchable thumbnail picker for selecting any comparison image.",
+          "Fix the white-on-white hover inversion on the lightbox More menu, raise toast layering above the lightbox, and add inline copy feedback with execCommand clipboard fallback."
+        ]
+      },
+      {
+        "title": "Cupertino Craft design system and gallery polish",
+        "items": [
+          "Redesign all workspaces with Cupertino Craft (Apple HIG) semantic tokens and add Light, Dark, and System theme switching in both the top navigation bar and Settings.",
+          "Stabilize virtual masonry scrolling and card hover by disabling scroll anchoring on the main scroll shell, expanding overscan for 48-image pages, and removing hover GPU layer thrashing.",
+          "Fix selection mode ergonomics: preserve desktop column density when opening the 320px inspector, render unclipped Apple Blue selection rings, anchor the selection checkbox to the top-left corner, and restyle the inspector as a grouped inset list.",
+          "Keep toolbar buttons spatially anchored across view/mode switches, deduplicate header breadcrumbs, fix double sidebar highlights, and silence routine background fingerprint jobs while loading related variants only when the detail inspector is opened."
+        ]
+      },
+      {
+        "title": "ComfyUI & LoRA Manager bridge and recipe extraction",
+        "items": [
+          "Add a same-origin WebSocket relay endpoint so workflow and LoRA stack handoffs work reliably between ComfyUI Desktop and external browsers.",
+          "Support ComfyUI subgraphs and stricter LoRA Manager v1.2.3 writable-node targeting, excluding Prompt (LoraManager), Save Image, and non-stack nodes.",
+          "Upgrade deterministic recipe extraction for subgraphs, JoinStringMulti, StringConstantMultiline, PreviewAny, ComfySwitchNode, ResolutionPreset, workflow-only PNGs, A1111 parameters, and randomized LoRA Manager stacks displayed through ShowText."
+        ]
+      },
+      {
+        "title": "Upgrade notes",
+        "items": [
+          "Stop ComfyUI and back up your data directory before replacing the plugin code and complete gallery_ui/dist, then restart ComfyUI and hard-refresh both ComfyUI and Gallery.",
+          "Preserve user JSON state, libraries, and catalog.sqlite3 identities; never overwrite user data with bundled defaults."
+        ]
+      }
+    ]
+  }
+}

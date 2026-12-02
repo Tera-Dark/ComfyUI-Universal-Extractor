@@ -8,6 +8,11 @@ export const getPositivePromptText = (metadata: ImageMetadata | null | undefined
     return summaryPrompt;
   }
 
+  const recipePrompt = normalizePromptText(metadata?.recipe?.positive_prompt);
+  if (recipePrompt) {
+    return recipePrompt;
+  }
+
   const embeddedPrompt = metadata?.metadata?.prompt;
   if (typeof embeddedPrompt === "string") {
     return embeddedPrompt.trim();

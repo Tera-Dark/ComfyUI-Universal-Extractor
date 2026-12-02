@@ -76,6 +76,10 @@ describe("useVirtualMasonry", () => {
     expect(getEffectiveMasonryColumns(8, 980, 14)).toBe(5);
     expect(getEffectiveMasonryColumns(6, 1096, 14)).toBe(6);
     expect(getEffectiveMasonryColumns(3, 1600, 14)).toBe(3);
+    // On desktop viewports (>960px), opening the 320px right inspector narrows
+    // the grid below 960px without switching into tablet card-width minimums.
+    expect(getEffectiveMasonryColumns(6, 860, 14, 1440)).toBe(5);
+    expect(getEffectiveMasonryColumns(6, 780, 14, 1440)).toBe(4);
   });
 
   it("calculates a stable column width from the container", () => {

@@ -1229,6 +1229,7 @@ async def _recover_upload_sessions(_app):
 
 _LIFECYCLE = web.AppKey("ue_gallery_lifecycle", bool)
 _RUNTIME = web.AppKey("ue_gallery_runtime", object)
+_COMFY_BRIDGE = web.AppKey("ue_comfy_bridge", object)
 
 
 async def _gallery_lifecycle(app):
@@ -1243,12 +1244,27 @@ async def _gallery_lifecycle(app):
         await asyncio.to_thread(runtime.close)
 
 
-def register_routes(app, *, history_reader=None):
+def register_routes(app, *, history_reader=None, ws_sender=None):
     if history_reader is not None:
         gallery_service.COMFY_HISTORY_READER = history_reader
     if not app.get(_LIFECYCLE):
         app[_LIFECYCLE] = True
         app.cleanup_ctx.append(_gallery_lifecycle)
+    from .comfy_bridge import ComfyBridgeRelay, create_bridge_handlers
+    relay = app.get(_COMFY_BRIDGE)
+    if relay is None:
+        relay = ComfyBridgeRelay(ws_sender=ws_sender)
+        app[_COMFY_BRIDGE] = relay
+    elif ws_sender is not None:
+        relay.set_ws_sender(ws_sender)
+    def _ensure_same_origin(req: web.Request) -> web.Response | None:
+        if not _is_same_origin_request(req):
+            return web.json_response({"error": "same-origin request required"}, status=403)
+        return None
+
+    bridge_dispatch, bridge_ack = create_bridge_handlers(relay, ensure_same_origin=_ensure_same_origin)
+    _safe_add_route(app.router, "post", "/universal_gallery/api/comfy-bridge/dispatch", bridge_dispatch)
+    _safe_add_route(app.router, "post", "/universal_gallery/api/comfy-bridge/ack", bridge_ack)
     from .job_routes import handlers
     create_job, list_jobs, get_job, cancel_job = handlers(gallery_service)
     from .sync_signals import handlers as sync_handlers

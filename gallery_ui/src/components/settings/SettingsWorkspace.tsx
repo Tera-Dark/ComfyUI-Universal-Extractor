@@ -6,12 +6,15 @@ import {
   FolderPlus,
   HardDrive,
   ImagePlus,
+  Monitor,
+  Moon,
   MousePointer2,
   RefreshCw,
   Save,
   Settings,
   ShieldCheck,
   SplitSquareVertical,
+  Sun,
   Trash2,
   TriangleAlert,
 } from "lucide-react";
@@ -21,7 +24,7 @@ import { useOperationStatus } from "../shared/OperationStatusCenter";
 import { useI18n } from "../../i18n/I18nProvider";
 import { galleryApi } from "../../services/galleryApi";
 import { formatFileSize } from "../../utils/formatters";
-import type { FingerprintIndexStatus, GallerySource, GallerySourceDiagnostic, UiPreferences } from "../../types/universal-gallery";
+import type { FingerprintIndexStatus, GallerySource, GallerySourceDiagnostic, ThemeMode, UiPreferences } from "../../types/universal-gallery";
 import "../../styles/settings.css";
 
 interface SettingsWorkspaceProps {
@@ -293,6 +296,36 @@ export const SettingsWorkspace = ({ sources, preferences, onPreferencesChange, o
             <p>{t("settingsPreferencesHint")}</p>
           </div>
           <Settings size={18} />
+        </div>
+
+        <div className="ue-theme-setting-row">
+          <div className="ue-theme-setting-copy">
+            <strong>{t("settingsThemeTitle")}</strong>
+            <small>{t("settingsThemeHint")}</small>
+          </div>
+          <div className="ue-segmented-control ue-theme-segmented" role="group" aria-label={t("settingsThemeTitle")}>
+            {(
+              [
+                { value: "light", labelKey: "themeLight", icon: Sun },
+                { value: "dark", labelKey: "themeDark", icon: Moon },
+                { value: "system", labelKey: "themeSystem", icon: Monitor },
+              ] as const
+            ).map(({ value, labelKey, icon: Icon }) => {
+              const active = (preferences.themeMode ?? "light") === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  className={active ? "active" : ""}
+                  aria-pressed={active}
+                  onClick={() => onPreferencesChange({ themeMode: value as ThemeMode })}
+                >
+                  <Icon size={14} />
+                  <span>{t(labelKey)}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <label className="ue-density-setting"><span>{t("settingsDensity")}</span>

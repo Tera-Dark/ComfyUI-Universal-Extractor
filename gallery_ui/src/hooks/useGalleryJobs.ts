@@ -42,10 +42,11 @@ export const useGalleryJobs = (enabled: boolean) => {
           if (job.kind === "refresh_index" && latestRefresh.get(scope)?.id !== job.id) continue;
           const label = t(job.kind === "refresh_index" ? "jobRefresh" : "jobFingerprints");
           const tone = active(job) ? "pending" : job.state === "failed" ? "error" : job.state === "succeeded" ? "success" : "info";
-          syncTask(job.kind === "refresh_index" ? `refresh:${scope}` : job.id, `${label} · ${t(active(job) ? "jobRunning" : job.state === "failed" ? "jobFailed" : job.state === "cancelled" ? "jobCancelled" : "jobCompleted")}`,
+          const taskKey = job.kind === "refresh_index" ? `refresh:${scope}` : `fingerprint:${scope || "all"}`;
+          syncTask(taskKey, `${label} · ${t(active(job) ? "jobRunning" : job.state === "failed" ? "jobFailed" : job.state === "cancelled" ? "jobCancelled" : "jobCompleted")}`,
             tone, job.error || `${job.completed} / ${job.total}`, job.state === "failed" ? () => { void retry(job); } : undefined,
             { taskKind: job.kind, source: "gallery", phase: job.state, completed: job.completed, total: job.total, jobId: job.id,
-              quiet: job.kind === "refresh_index",
+              quiet: job.kind === "refresh_index" || job.kind === "fingerprint_assets",
               cancel: active(job) && job.state !== "cancelling" ? () => { void galleryApi.cancelJob(job.id).then(() => refreshGalleryJobs()).catch((error) => notify(error instanceof Error ? error.message : t("jobFailed"), "error")); } : undefined });
         }
     });

@@ -11,12 +11,14 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
+  ArrowLeftRight,
   BookOpen,
   Boxes,
   Check,
   ChevronLeft,
   ChevronRight,
   ClipboardCopy,
+  Columns2,
   Copy,
   Cpu,
   Expand,
@@ -30,6 +32,7 @@ import {
   Pin,
   RotateCcw,
   Save,
+  Search,
   Send,
   Shrink,
   Sliders,
@@ -45,9 +48,36 @@ import { useToast } from "../shared/ToastViewport";
 import type { DetailNavigationState, ImageMetadata, ImageRecord, VariantGroup } from "../../types/universal-gallery";
 import { formatFileSize, formatLongDateTime } from "../../utils/formatters";
 import { isEditableTarget } from "../../utils/interaction";
-import { loadDecodedImage, preferredScrollBehavior } from "../../utils/imageLoading";
+import { isDecodedImageCached, loadDecodedImage, preferredScrollBehavior } from "../../utils/imageLoading";
 import { getPositivePromptText } from "../../utils/metadata";
 import "../../styles/detail.css";
+
+const isCachedFullImage = (src: string) => isDecodedImageCached(src);
+
+const copyTextWithFallback = async (value: string) => {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    try {
+      await navigator.clipboard.writeText(value);
+      return;
+    } catch {
+      // Fall back to execCommand when clipboard API is blocked in non-HTTPS / embedded views.
+    }
+  }
+  const textarea = document.createElement("textarea");
+  textarea.value = value;
+  textarea.setAttribute("readonly", "true");
+  textarea.style.position = "fixed";
+  textarea.style.top = "-9999px";
+  textarea.style.left = "-9999px";
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  const ok = document.execCommand("copy");
+  document.body.removeChild(textarea);
+  if (!ok) {
+    throw new Error("Clipboard copy failed");
+  }
+};
 
 interface ImageDetailModalProps {
   image: ImageRecord;
@@ -181,8 +211,14 @@ export const ImageDetailModal = ({
   const mediaRef = useRef<HTMLDivElement | null>(null);
   const dragStateRef = useRef<DragState | null>(null);
   const previousOverflowRef = useRef<string>("");
-  const [activeVisual, setActiveVisual] = useState<LightboxVisual>(() => ({...makeLightboxVisual(image), src: image.thumb_url || image.original_url || image.url}));
-  const [visualLoading, setVisualLoading] = useState(true);
+  const [activeVisual, setActiveVisual] = useState<LightboxVisual>(() => {
+    const full = makeLightboxVisual(image);
+    return isCachedFullImage(full.src)
+      ? full
+      : { ...full, src: image.thumb_url || image.original_url || image.url };
+  });
+  const [visualLoading, setVisualLoading] = useState(() => !isCachedFullImage(image.original_url || image.url));
+  const [showLoadingPill, setShowLoadingPill] = useState(false);
   const [zoomAnimating, setZoomAnimating] = useState(false);
   useEffect(() => {
     if (!zoomAnimating) return;
@@ -192,17 +228,60 @@ export const ImageDetailModal = ({
   const lightboxRef = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
   const [showFilmstrip, setShowFilmstrip] = useState(true);
+  const [compareMode, setCompareMode] = useState(false);
+  const [compareImagePath, setCompareImagePath] = useState<string | null>(null);
+  const [showComparePicker, setShowComparePicker] = useState(false);
+  const [compareSearch, setCompareSearch] = useState("");
+  const [compareVisual, setCompareVisual] = useState<LightboxVisual | null>(null);
   const [imageLoadFailed, setImageLoadFailed] = useState(false);
   const [detailRetryKey, setDetailRetryKey] = useState(0);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
   const activeThumbRef = useRef<HTMLButtonElement | null>(null);
+  const [trackedImagePath, setTrackedImagePath] = useState(image.relative_path);
 
-  // App keys this detail by image path. A new image gets its own draft and viewport;
-  // changes to the current image record must not reset an in-progress edit.
+  // Keep the lightbox portal mounted across prev/next navigation so the backdrop
+  // never flashes. Synchronize per-image draft, viewport, and cached frame inline.
+  if (trackedImagePath !== image.relative_path) {
+    setTrackedImagePath(image.relative_path);
+    setEditor(editorForImage(image));
+    setZoomScale(MIN_ZOOM);
+    setPan({ x: 0, y: 0 });
+    setIsExpandedView(false);
+    setIsDragging(false);
+    setStateSaveError(null);
+    setFileActionError(null);
+    setCopiedField(null);
+    setDetailRetryKey(0);
+    setImageLoadFailed(false);
+    setShowLoadingPill(false);
+    const nextVisual = makeLightboxVisual(image);
+    if (isCachedFullImage(nextVisual.src)) {
+      setActiveVisual(nextVisual);
+      setVisualLoading(false);
+    } else {
+      setVisualLoading(true);
+    }
+  }
+
+  useEffect(() => {
+    if (!visualLoading) {
+      setShowLoadingPill(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setShowLoadingPill(true), 220);
+    return () => window.clearTimeout(timer);
+  }, [visualLoading, image.relative_path]);
 
   useEffect(() => {
     const controller = new AbortController();
-    const desired = { key:image.relative_path, src:image.original_url || image.url, bg:image.thumb_url || image.url, alt:image.title || image.filename };
+    const desired = { key: image.relative_path, src: image.original_url || image.url, bg: image.thumb_url || image.url, alt: image.title || image.filename };
     if (detailRetryKey) desired.src += `${desired.src.includes("?") ? "&" : "?"}_retry=${detailRetryKey}`;
+    if (!detailRetryKey && isCachedFullImage(desired.src)) {
+      setActiveVisual(desired);
+      setImageLoadFailed(false);
+      setVisualLoading(false);
+      return () => controller.abort();
+    }
     setVisualLoading(true);
     setImageLoadFailed(false);
     void loadDecodedImage(desired.src, controller.signal).then(loaded => {
@@ -228,10 +307,82 @@ export const ImageDetailModal = ({
     const controller = new AbortController();
     const items = navigation?.items ?? [];
     const index = navigation?.currentIndex ?? -1;
-    [items[index - 1], items[index + 1]].filter((item): item is ImageRecord => Boolean(item))
-      .forEach(item => { void loadDecodedImage(makeLightboxVisual(item).src, controller.signal); });
+    // Preload immediate neighbors first (+1/-1), then ±2 so rapid stepping stays instant.
+    const neighbors = [items[index + 1], items[index - 1], items[index + 2], items[index - 2]]
+      .filter((item): item is ImageRecord => Boolean(item));
+    neighbors.forEach(item => {
+      const targetSrc = makeLightboxVisual(item).src;
+      if (!isCachedFullImage(targetSrc)) {
+        void loadDecodedImage(targetSrc, controller.signal);
+      }
+    });
     return () => controller.abort();
   }, [navigation]);
+
+  const compareItems = navigation?.items ?? [];
+  const canCompare = compareItems.length > 1;
+  const compareImage = compareMode
+    ? compareItems.find((item) => item.relative_path === compareImagePath) ??
+      compareItems[(navigation?.currentIndex ?? 0) + 1] ??
+      compareItems[(navigation?.currentIndex ?? 0) - 1] ??
+      null
+    : null;
+
+  useEffect(() => {
+    if (!compareMode || !compareImage) {
+      return;
+    }
+    const controller = new AbortController();
+    const desired = makeLightboxVisual(compareImage);
+    if (isCachedFullImage(desired.src)) {
+      setCompareVisual(desired);
+      return () => controller.abort();
+    }
+    setCompareVisual((previous) => previous ?? { ...desired, src: desired.bg });
+    void loadDecodedImage(desired.src, controller.signal).then((loaded) => {
+      if (controller.signal.aborted) return;
+      if (loaded) setCompareVisual(desired);
+    });
+    return () => controller.abort();
+  }, [compareMode, compareImage]);
+
+  const filteredCompareItems = compareItems.filter((item) => {
+    const query = compareSearch.trim().toLowerCase();
+    if (!query) return true;
+    return (
+      item.filename.toLowerCase().includes(query) ||
+      (item.title || "").toLowerCase().includes(query) ||
+      item.relative_path.toLowerCase().includes(query)
+    );
+  });
+
+  const handleToggleCompareMode = () => {
+    if (!canCompare) return;
+    if (compareMode) {
+      setCompareMode(false);
+      setShowComparePicker(false);
+      return;
+    }
+    const items = navigation?.items ?? [];
+    const idx = navigation?.currentIndex ?? 0;
+    const defaultTarget = items[idx + 1] ?? items[idx - 1] ?? null;
+    if (defaultTarget && (!compareImagePath || compareImagePath === image.relative_path)) {
+      setCompareImagePath(defaultTarget.relative_path);
+    }
+    setCompareSearch("");
+    setCompareMode(true);
+  };
+
+  const handleSwapCompareImages = () => {
+    if (!compareMode || !compareImage || !navigation) return;
+    const targetIndex = navigation.items.findIndex((item) => item.relative_path === compareImage.relative_path);
+    if (targetIndex < 0 || targetIndex === currentIndex) return;
+    const previousLeftPath = image.relative_path;
+    void requestLeave(() => {
+      setCompareImagePath(previousLeftPath);
+      onNavigate(targetIndex);
+    });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -285,6 +436,10 @@ export const ImageDetailModal = ({
   }, [image, t]);
 
   useEffect(() => {
+    if (!showInspector) {
+      setRelatedVariantGroups([]);
+      return;
+    }
     let cancelled = false;
     galleryApi
       .listVariantGroups({ subfolder: image.subfolder, limit: 80 })
@@ -300,13 +455,12 @@ export const ImageDetailModal = ({
       .catch(() => {
         if (!cancelled) {
           setRelatedVariantGroups([]);
-          void galleryApi.prewarmFingerprints({ relativePaths: [image.relative_path], limit: 1 }).catch(() => undefined);
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [image.relative_path, image.subfolder]);
+  }, [image.relative_path, image.subfolder, showInspector]);
 
   useEffect(() => {
     previousOverflowRef.current = document.body.style.overflow;
@@ -505,7 +659,7 @@ export const ImageDetailModal = ({
 
   const handleBackgroundDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement | null;
-    if (!target || isEditableTarget(target) || target.closest("button, a, .ue-lightbox-inspector, .ue-lightbox-toolbar")) {
+    if (!target || isEditableTarget(target) || target.closest("button, a, .ue-lightbox-inspector, .ue-lightbox-toolbar, .ue-lightbox-topbar, .ue-lightbox-compare-picker, .ue-lightbox-compare-header")) {
       return;
     }
     if (target instanceof HTMLImageElement) {
@@ -608,8 +762,6 @@ export const ImageDetailModal = ({
     }
   };
 
-  const [copiedField, setCopiedField] = useState<string | null>(null);
-
   const copyText = async (value: string, successMessage: string, fieldKey?: string) => {
     if (!value || !value.trim()) {
       pushToast(t("metadataNoPositivePrompt"), "info");
@@ -617,7 +769,7 @@ export const ImageDetailModal = ({
     }
 
     try {
-      await navigator.clipboard.writeText(value);
+      await copyTextWithFallback(value);
       if (fieldKey) {
         setCopiedField(fieldKey);
         setTimeout(() => setCopiedField((current) => (current === fieldKey ? null : current)), 1500);
@@ -728,6 +880,10 @@ export const ImageDetailModal = ({
 
       if (event.key === "Escape") {
         event.preventDefault();
+        if (showComparePicker) {
+          setShowComparePicker(false);
+          return;
+        }
         void handleRequestClose();
       }
 
@@ -756,6 +912,18 @@ export const ImageDetailModal = ({
         <div className="ue-lightbox-backdrop-stack">
           <div className="ue-lightbox-backdrop" style={{ backgroundImage: `url(${activeVisual.bg})` }} />
         </div>
+
+        {!compareMode ? (
+          <div className="ue-lightbox-topbar" aria-live="polite">
+            <div className="ue-lightbox-filename-pill" title={image.relative_path}>
+              <span className="ue-lightbox-filename-text">{image.filename}</span>
+              {image.width && image.height ? (
+                <span className="ue-lightbox-filename-meta">{`${image.width} × ${image.height}`}</span>
+              ) : null}
+              <span className="ue-lightbox-filename-meta">{formatFileSize(image.size)}</span>
+            </div>
+          </div>
+        ) : null}
 
         <button
           className="ue-lightbox-close"
@@ -786,11 +954,11 @@ export const ImageDetailModal = ({
           <ChevronRight size={28} />
         </button>
 
-        <div className={`ue-lightbox-stage ${showInspector ? "has-inspector" : ""}`}>
+        <div className={`ue-lightbox-stage ${showInspector ? "has-inspector" : ""} ${compareMode ? "is-comparing" : ""}`}>
           <div
             ref={mediaRef}
             aria-busy={visualLoading}
-            className={`ue-lightbox-media ${zoomAnimating ? "is-zoom-transition" : ""} ${isExpandedView ? "is-expanded" : "is-fit"} ${isZoomed ? "is-zoomed" : ""} ${isDragging ? "is-dragging" : ""}`}
+            className={`ue-lightbox-media ${compareMode ? "is-comparing" : ""} ${zoomAnimating ? "is-zoom-transition" : ""} ${isExpandedView ? "is-expanded" : "is-fit"} ${isZoomed ? "is-zoomed" : ""} ${isDragging ? "is-dragging" : ""}`}
             onWheel={handleWheelZoom}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -798,7 +966,7 @@ export const ImageDetailModal = ({
             onPointerCancel={handlePointerEnd}
             onDoubleClick={handleDoubleClick}
           >
-            {visualLoading ? <div className="ue-lightbox-loading" role="status">{t("imageLoading")}</div> : null}
+            {showLoadingPill ? <div className="ue-lightbox-loading" role="status">{t("imageLoading")}</div> : null}
             <div className="ue-lightbox-gesture-hint">{t("modalGestureHint")}</div>
             {imageLoadFailed ? (
               <div className="ue-lightbox-fallback-card">
@@ -830,12 +998,104 @@ export const ImageDetailModal = ({
                   </a>
                 </div>
               </div>
+            ) : compareMode ? (
+              <div className="ue-lightbox-compare-grid">
+                <div className="ue-lightbox-compare-pane">
+                  <div className="ue-lightbox-compare-header">
+                    <span className="ue-lightbox-compare-badge">{t("detailCompareLeftBadge")}</span>
+                    <span className="ue-lightbox-compare-name" title={image.relative_path}>{image.filename}</span>
+                    {image.width && image.height ? (
+                      <span className="ue-lightbox-compare-dim">{`${image.width}×${image.height}`}</span>
+                    ) : null}
+                  </div>
+                  <div className="ue-lightbox-compare-viewport">
+                    <img
+                      className="ue-lightbox-image ue-lightbox-image--active"
+                      src={activeVisual.src}
+                      alt={activeVisual.alt}
+                      decoding="sync"
+                      draggable={false}
+                      onError={() => { if (!visualLoading) setImageLoadFailed(true); }}
+                      style={{
+                        "--ue-pan-x": `${pan.x}px`,
+                        "--ue-pan-y": `${pan.y}px`,
+                        "--ue-zoom": zoomScale,
+                      } as CSSProperties}
+                    />
+                  </div>
+                </div>
+
+                <div className="ue-lightbox-compare-pane">
+                  <div className="ue-lightbox-compare-header">
+                    <span className="ue-lightbox-compare-badge ue-lightbox-compare-badge--right">{t("detailCompareRightBadge")}</span>
+                    <span className="ue-lightbox-compare-name" title={compareImage?.relative_path || ""}>
+                      {compareImage?.filename || t("detailComparePick")}
+                    </span>
+                    {compareImage?.width && compareImage?.height ? (
+                      <span className="ue-lightbox-compare-dim">{`${compareImage.width}×${compareImage.height}`}</span>
+                    ) : null}
+                    <div className="ue-lightbox-compare-pane-actions">
+                      <button
+                        type="button"
+                        className="ue-lightbox-compare-chip-btn"
+                        onClick={() => setShowComparePicker((open) => !open)}
+                      >
+                        <Search size={12} />
+                        <span>{t("detailComparePick")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="ue-lightbox-compare-icon-btn"
+                        onClick={handleSwapCompareImages}
+                        disabled={!compareImage || compareImage.relative_path === image.relative_path}
+                        aria-label={t("detailCompareSwap")}
+                        title={t("detailCompareSwap")}
+                      >
+                        <ArrowLeftRight size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="ue-lightbox-compare-icon-btn"
+                        onClick={() => { setCompareMode(false); setShowComparePicker(false); }}
+                        aria-label={t("detailCompareExit")}
+                        title={t("detailCompareExit")}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="ue-lightbox-compare-viewport">
+                    {compareImage && compareVisual ? (
+                      <img
+                        className="ue-lightbox-image ue-lightbox-image--active"
+                        src={compareVisual.src}
+                        alt={compareVisual.alt}
+                        decoding="sync"
+                        draggable={false}
+                        style={{
+                          "--ue-pan-x": `${pan.x}px`,
+                          "--ue-pan-y": `${pan.y}px`,
+                          "--ue-zoom": zoomScale,
+                        } as CSSProperties}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        className="ue-lightbox-compare-empty-btn"
+                        onClick={() => setShowComparePicker(true)}
+                      >
+                        {t("detailCompareSelectPrompt")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             ) : (
               <img
-                key={activeVisual.src}
                 className="ue-lightbox-image ue-lightbox-image--active"
                 src={activeVisual.src}
                 alt={activeVisual.alt}
+                decoding="sync"
                 draggable={false}
                 onError={() => { if (!visualLoading) setImageLoadFailed(true); }}
                 style={{
@@ -845,6 +1105,63 @@ export const ImageDetailModal = ({
                 } as CSSProperties}
               />
             )}
+            {compareMode && showComparePicker ? (
+              <div
+                className="ue-lightbox-compare-picker"
+                role="dialog"
+                aria-label={t("detailComparePick")}
+                onClick={(event) => event.stopPropagation()}
+                onWheel={(event) => event.stopPropagation()}
+              >
+                <div className="ue-lightbox-compare-picker-head">
+                  <label className="ue-lightbox-compare-search">
+                    <Search size={14} />
+                    <input
+                      type="search"
+                      value={compareSearch}
+                      onChange={(event) => setCompareSearch(event.target.value)}
+                      placeholder={t("detailCompareSearchPlaceholder")}
+                      autoFocus
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="ue-lightbox-compare-icon-btn"
+                    onClick={() => setShowComparePicker(false)}
+                    aria-label={t("modalClose")}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="ue-lightbox-compare-picker-grid">
+                  {filteredCompareItems.length ? filteredCompareItems.map((candidate) => {
+                    const isLeft = candidate.relative_path === image.relative_path;
+                    const isRight = candidate.relative_path === compareImage?.relative_path;
+                    return (
+                      <button
+                        key={candidate.relative_path}
+                        type="button"
+                        className={`ue-lightbox-compare-option ${isRight ? "is-selected" : ""} ${isLeft ? "is-left" : ""}`}
+                        onClick={() => {
+                          setCompareImagePath(candidate.relative_path);
+                          setShowComparePicker(false);
+                        }}
+                        title={candidate.filename}
+                      >
+                        <div className="ue-lightbox-compare-option-thumb">
+                          <img src={candidate.thumb_url || candidate.url} alt={candidate.filename} loading="lazy" />
+                          {isLeft ? <span className="ue-lightbox-compare-option-tag">{t("detailCompareLeftBadge")}</span> : null}
+                          {isRight ? <span className="ue-lightbox-compare-option-tag is-right">{t("detailCompareRightBadge")}</span> : null}
+                        </div>
+                        <span className="ue-lightbox-compare-option-name">{candidate.filename}</span>
+                      </button>
+                    );
+                  }) : (
+                    <p className="ue-lightbox-compare-picker-empty">{t("detailCompareEmpty")}</p>
+                  )}
+                </div>
+              </div>
+            ) : null}
           </div>
 
           <aside className={`ue-lightbox-inspector ${showInspector ? "is-open" : ""}`} inert={!showInspector} aria-hidden={!showInspector}>
@@ -1287,22 +1604,33 @@ export const ImageDetailModal = ({
           >
             <ChevronRight size={17} />
           </button><button
-            className="ue-toolbar-btn"
+            className={`ue-toolbar-btn ${showInspector ? "is-active" : ""}`}
             onClick={() => setShowInspector((current) => !current)}
             aria-label={t("modalToggleInspector")}
             {...getTooltipProps(t("modalToggleInspector"))}
           >
             <BookOpen size={17} />
+          </button><button
+            className={`ue-toolbar-btn ue-toolbar-btn--label ${compareMode ? "is-active" : ""}`}
+            disabled={!canCompare}
+            aria-pressed={compareMode}
+            onClick={handleToggleCompareMode}
+            aria-label={t("detailCompareToggle")}
+            {...getTooltipProps(canCompare ? t(compareMode ? "detailCompareExit" : "detailCompareToggle") : t("detailCompareNeedMore"))}
+          >
+            <Columns2 size={16} />
+            <span>{t("detailCompareToggle")}</span>
           </button>
           </div>
           <div className="ue-detail-action-group" role="group" aria-label={t("detailReuse")}>
             <button
-            className="ue-toolbar-btn ue-toolbar-btn--label"
+            className={`ue-toolbar-btn ue-toolbar-btn--label ${copiedField === "positive" ? "is-copied" : ""}`}
             onClick={() => void handleCopyPositivePrompt()}
             aria-label={t("metadataCopyPositive")}
             {...getTooltipProps(t("metadataCopyPositive"))}
           >
-            <ClipboardCopy size={17} /><span>{t("metadataCopyPositive")}</span>
+            {copiedField === "positive" ? <Check size={17} /> : <ClipboardCopy size={17} />}
+            <span>{t("metadataCopyPositive")}</span>
           </button><button
               className="ue-toolbar-btn ue-toolbar-btn--label"
               disabled={!canOpenWorkflow}

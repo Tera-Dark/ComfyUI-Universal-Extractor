@@ -83,6 +83,24 @@ function App() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialLocation.tab);
   const [librarySearchTerm, setLibrarySearchTerm] = useState("");
   const { preferences: uiPreferences, update: saveUiPreferences } = useUiPreferences();
+  const themeMode = uiPreferences.themeMode ?? "light";
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const media = typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)")
+      : null;
+    const applyTheme = () => {
+      const resolvedDark = themeMode === "dark" || (themeMode === "system" && Boolean(media?.matches));
+      root.classList.toggle("dark", resolvedDark);
+      root.setAttribute("data-theme", resolvedDark ? "dark" : "light");
+    };
+    applyTheme();
+    if (!media) return;
+    const listener = () => applyTheme();
+    media.addEventListener?.("change", listener);
+    return () => media.removeEventListener?.("change", listener);
+  }, [themeMode]);
   const [folderViewMode, setFolderViewMode] = useState<"tree" | "list">(
     () => uiPreferences.defaultFolderTreeView ? "tree" : "list",
   );
@@ -819,6 +837,8 @@ function App() {
         onRefresh={handleRefresh}
         sidebarCollapsed={sidebarCollapsed}
         onSidebarToggle={() => setSidebarCollapsed((current) => !current)}
+        themeMode={themeMode}
+        onThemeModeChange={(nextMode) => updateUiPreferences({ themeMode: nextMode })}
       />
 
       {/* Sidebar Overlay for Mobile */}
@@ -1156,7 +1176,6 @@ function App() {
       {gallery.selectedImage ? (
         <Suspense fallback={null}>
           <ImageDetailModal
-            key={gallery.selectedImage.relative_path}
             image={gallery.selectedImage}
             onClose={() => gallery.setSelectedImage(null)}
             onSaveState={handleUpdateImageState}

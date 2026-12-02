@@ -32,4 +32,9 @@ def register_gallery_routes():
     from .gallery.routes import register_routes
 
     queue = getattr(prompt_server.instance, "prompt_queue", None)
-    register_routes(prompt_server.instance.app, history_reader=getattr(queue, "get_history", None))
+    ws_sender = getattr(prompt_server.instance, "send_sync", None)
+    register_routes(
+        prompt_server.instance.app,
+        history_reader=getattr(queue, "get_history", None),
+        ws_sender=ws_sender,
+    )

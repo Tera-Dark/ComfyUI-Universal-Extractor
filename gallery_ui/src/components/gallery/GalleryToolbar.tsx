@@ -160,7 +160,10 @@ export const GalleryToolbar = ({
   const { sourceId, relativePath } = parseFolderRef(selectedSubfolder);
   const sourceLabel = sources.find((source) => source.id === sourceId)?.name ||
     (sourceId === DEFAULT_OUTPUT_SOURCE_ID ? t("galleryOutputFolder") : sourceId);
-  const folderLabel = relativePath ? `${sourceLabel} / ${relativePath}` : sourceLabel;
+  const pathParts = relativePath ? relativePath.split("/").filter(Boolean) : [];
+  const leafFolderName = pathParts.length > 0 ? pathParts[pathParts.length - 1] : sourceLabel;
+  const hasBreadcrumbs = !isTrashView && pathParts.length > 0 && Boolean(onFolderNavigate);
+  const folderLabel = hasBreadcrumbs ? leafFolderName : (relativePath ? `${sourceLabel} / ${relativePath}` : sourceLabel);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -230,27 +233,36 @@ export const GalleryToolbar = ({
         <p className="ue-filter-kicker">
           {isTrashView ? t("trashTitle") : dualFolderMode ? t("dual_title") : selectedBoard ? selectedBoard.name : favoritesOnly ? t("galleryPinnedOnly") : folderLabel}
         </p>
-        {!isTrashView && relativePath && onFolderNavigate && <nav className="ue-gallery-breadcrumbs" aria-label={t("galleryFolderPath")}>
-          <button onClick={() => onFolderNavigate(`${sourceId}::`)}>{sourceLabel}</button>
-          {relativePath.split("/").filter(Boolean).map((part, index, parts) => <span key={index}> / <button title={part} onClick={() => onFolderNavigate(`${sourceId}::${parts.slice(0, index + 1).join("/")}`)}>{part}</button></span>)}
-        </nav>}
-        <div className="ue-filter-summary">
-          <strong>{resultCount}</strong>
-          <span>{t(isTrashView ? "trashItemCount" : "galleryFilterResult", { count: resultCount })}</span>
-          {favoritesOnly ? <em>{t("galleryPinnedOnly")}</em> : null}
-          {selectedBoard ? <em>{t("sidebarBoards")}</em> : null}
-          {isRefreshing ? <em>{t("commonLoading")}</em> : null}
-          {hasPendingLiveRefresh && !isTrashView ? (
-            <button
-              className="ue-live-refresh-pill"
-              type="button"
-              onClick={onApplyPendingLiveRefresh}
-              title={t("galleryLiveRefreshAction")}
-            >
-              <RotateCcw size={12} />
-              <span>{t("galleryLiveRefreshPending")}</span>
-            </button>
+        <div className="ue-filter-meta-line">
+          {hasBreadcrumbs && onFolderNavigate ? (
+            <>
+              <nav className="ue-gallery-breadcrumbs" aria-label={t("galleryFolderPath")}>
+                <button type="button" onClick={() => onFolderNavigate(`${sourceId}::`)}>{sourceLabel}</button>
+                {pathParts.map((part, index, parts) => (
+                  <span key={index}> / <button type="button" title={part} onClick={() => onFolderNavigate(`${sourceId}::${parts.slice(0, index + 1).join("/")}`)}>{part}</button></span>
+                ))}
+              </nav>
+              <span className="ue-meta-dot" aria-hidden="true">·</span>
+            </>
           ) : null}
+          <div className="ue-filter-summary">
+            <strong>{resultCount}</strong>
+            <span>{t(isTrashView ? "trashItemCount" : "galleryFilterResult", { count: resultCount })}</span>
+            {favoritesOnly ? <em>{t("galleryPinnedOnly")}</em> : null}
+            {selectedBoard ? <em>{t("sidebarBoards")}</em> : null}
+            {isRefreshing ? <em className="ue-filter-refreshing">{t("commonLoading")}</em> : null}
+            {hasPendingLiveRefresh && !isTrashView ? (
+              <button
+                className="ue-live-refresh-pill"
+                type="button"
+                onClick={onApplyPendingLiveRefresh}
+                title={t("galleryLiveRefreshAction")}
+              >
+                <RotateCcw size={12} />
+                <span>{t("galleryLiveRefreshPending")}</span>
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -339,10 +351,19 @@ export const GalleryToolbar = ({
               </div>
 
               {viewModeToggle}
-              {galleryViewMode === "grid" ? <GalleryDensityControl value={gridColumns} effectiveColumns={effectiveColumns}
-                isMobile={isMobile} mobilePreset={mobileDensity} onMobilePresetChange={onMobileDensityChange}
-                onListView={() => { onGalleryViewModeChange("list"); onCloseColumnsMenu(); }} open={showColumnsMenu}
-                onToggle={onToggleColumnsMenu} onClose={onCloseColumnsMenu} onChange={onGridColumnsChange} /> : null}
+              <GalleryDensityControl
+                value={gridColumns}
+                effectiveColumns={effectiveColumns}
+                disabled={galleryViewMode !== "grid"}
+                isMobile={isMobile}
+                mobilePreset={mobileDensity}
+                onMobilePresetChange={onMobileDensityChange}
+                onListView={() => { onGalleryViewModeChange("list"); onCloseColumnsMenu(); }}
+                open={showColumnsMenu && galleryViewMode === "grid"}
+                onToggle={onToggleColumnsMenu}
+                onClose={onCloseColumnsMenu}
+                onChange={onGridColumnsChange}
+              />
             </div>
 
               <button

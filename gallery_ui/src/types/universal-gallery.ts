@@ -1,6 +1,9 @@
 export type WorkspaceTab = "gallery" | "library" | "workbench" | "settings";
 
+export type ThemeMode = "light" | "dark" | "system";
+
 export interface UiPreferences {
+  themeMode?: ThemeMode;
   interfaceDensity?: "standard" | "compact";
   defaultSelectionMode: boolean;
   collapseSidebarOnLaunch: boolean;

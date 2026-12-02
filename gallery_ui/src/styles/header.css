@@ -8,7 +8,7 @@
   height: 48px;
   padding: 0 20px;
   border-bottom: 1px solid var(--ue-line-soft);
-  background: #ffffff;
+  background: var(--surface-primary);
 }
 
 .ue-topbar-brand {
@@ -35,7 +35,7 @@
   overflow: hidden;
   border: 1px solid var(--ue-line-soft);
   border-radius: 999px;
-  background: rgba(244, 244, 245, 0.72);
+  background: var(--surface-grouped);
   color: var(--ue-ink-ghost);
   font-size: 11px;
   font-weight: 600;
@@ -200,7 +200,7 @@
   overflow: hidden;
   border: 1px solid var(--ue-line);
   border-radius: var(--ue-r-sm);
-  background: rgba(255, 255, 255, 0.98);
+  background: var(--surface-primary);
   box-shadow: var(--ue-shadow-3);
   animation: ue-scale-in var(--ue-duration-fast) var(--ue-ease);
 }
