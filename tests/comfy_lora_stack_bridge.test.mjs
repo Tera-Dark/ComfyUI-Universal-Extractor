@@ -433,3 +433,131 @@ test("skips Prompt (LoraManager) and non-stack nodes and targets Lora Loader ins
     assert.deepEqual(subgraphLoraNode.loras.map((item) => item.name), ["existing_style", "new_moss_lora"]);
     assert.ok(subgraph.dirtyCount > 0, "subgraph canvas is marked dirty");
 });
+
+test("succeeds on LoRA Manager v1.2.3 when a retained LoRA is UI-selected, enabled is stripped, and text rounds to 2 decimals", async () => {
+    let widgetValue = [
+        { name: "MGONG-MOSS-V1 (1)", strength: "0.40", active: true, expanded: false, clipStrength: "0.40", selected: false, locked: false },
+        { name: "E58FAF.hash", strength: "0.85", active: true, expanded: false, clipStrength: "0.85", selected: true, locked: false },
+        { name: "sby2", strength: "0.75", active: false, expanded: false, clipStrength: "0.75", selected: false, locked: false },
+    ];
+    let selectedLora = "E58FAF.hash";
+    let textValue = "<lora:MGONG-MOSS-V1 (1):0.40> <lora:E58FAF.hash:0.85> <lora:sby2:0.75>";
+    let isUpdating = false;
+    let syncTimer = null;
+
+    const textWidget = { name: "text" };
+    const lorasWidget = { name: "loras" };
+
+    // Mirror ComfyUI v0.47 BaseDOMWidgetImpl: `set value` invokes `callback(this.value)`.
+    Object.defineProperty(textWidget, "value", {
+        get: () => textValue,
+        set: (next) => {
+            textValue = String(next ?? "");
+            textWidget.callback?.(textValue);
+        },
+    });
+    Object.defineProperty(lorasWidget, "value", {
+        get: () => widgetValue.map((lora) => ({ ...lora, selected: lora.name === selectedLora })),
+        set: (next) => {
+            const unique = (Array.isArray(next) ? next : []).reduce(
+                (acc, lora) => [...acc.filter((item) => item.name !== lora.name), lora],
+                [],
+            );
+            // Mirror LoRA Manager v1.2.3 canonical fields (no `enabled` key) and `selectedLora` closure.
+            widgetValue = unique.map((lora) => {
+                const clipStrength = lora.clipStrength || lora.strength;
+                return {
+                    name: lora.name,
+                    strength: lora.strength,
+                    active: lora.active !== undefined ? lora.active : true,
+                    expanded: Object.hasOwn(lora, "expanded") ? lora.expanded : Number(clipStrength) !== Number(lora.strength),
+                    clipStrength,
+                    selected: false,
+                    locked: Object.hasOwn(lora, "locked") ? lora.locked : false,
+                };
+            });
+            if (!selectedLora) {
+                const selectedEntry = widgetValue.find((lora) => lora.selected);
+                if (selectedEntry) selectedLora = selectedEntry.name;
+            }
+            if (selectedLora && !widgetValue.some((lora) => lora.name === selectedLora)) {
+                selectedLora = null;
+            }
+            lorasWidget.callback?.(lorasWidget.value);
+        },
+    });
+    textWidget.callback = (value) => {
+        if (isUpdating) return;
+        isUpdating = true;
+        try {
+            const tags = [...String(value).matchAll(/<lora:([^:>]+):([^:>]+)(?::([^:>]+))?>/gi)];
+            const previous = lorasWidget.value;
+            lorasWidget.value = tags.map((match) => {
+                const old = previous.find((item) => item.name === match[1]);
+                return {
+                    name: match[1],
+                    strength: old?.strength !== undefined ? old.strength : Number(match[2]),
+                    clipStrength: old?.clipStrength !== undefined ? old.clipStrength : Number(match[3] ?? match[2]),
+                    active: old?.active !== undefined ? old.active : true,
+                    expanded: old?.expanded !== undefined ? old.expanded : false,
+                    selected: Boolean(old?.selected),
+                };
+            });
+        } finally {
+            isUpdating = false;
+        }
+    };
+    lorasWidget.callback = (value) => {
+        if (isUpdating) return;
+        if (syncTimer) clearTimeout(syncTimer);
+        syncTimer = setTimeout(() => {
+            syncTimer = null;
+            isUpdating = true;
+            try {
+                const nextText = value.map((entry) => {
+                    const s = Number(entry.strength).toFixed(2);
+                    const c = Number(entry.clipStrength ?? entry.strength).toFixed(2);
+                    return Number(s) === Number(c)
+                        ? `<lora:${entry.name}:${s}>`
+                        : `<lora:${entry.name}:${s}:${c}>`;
+                }).join(" ");
+                if (textWidget.value !== nextText) {
+                    textWidget.value = nextText;
+                }
+            } finally {
+                isUpdating = false;
+            }
+        }, 80);
+    };
+
+    const mossNode = {
+        title: "可选 MOSS Base LoRA · 默认留空",
+        comfyClass: "Lora Loader (LoraManager)",
+        widgets: [{ name: "__lm_autocomplete_meta_text", value: { version: 1, textWidgetName: "text" } }, textWidget, lorasWidget],
+        setDirtyCanvas() {},
+    };
+    const { send } = await harness([mossNode]);
+
+    // Replace where the UI-selected LoRA ("E58FAF.hash") stays in the incoming stack
+    // must NOT fail merely because LoRA Manager keeps `selectedLora = "E58FAF.hash"`.
+    const replaceAck = await send("replace", [
+        incoming("moss-masterpieces", 0.6, 0.6),
+        incoming("E58FAF.hash", 0.75, 0.75),
+        incoming("poppy yuu", 0.755, 0.755),
+    ]);
+    assert.equal(replaceAck.ok, true, replaceAck.error);
+    assert.deepEqual(lorasWidget.value.map((entry) => entry.name), ["moss-masterpieces", "E58FAF.hash", "poppy yuu"]);
+    assert.equal(lorasWidget.value[1].selected, true, "upstream UI highlight remains intact");
+    assert.equal(Number(lorasWidget.value[1].strength), 0.75);
+    assert.match(textWidget.value, /<lora:poppy yuu:0\.76>/);
+
+    // Append with an active LoRA and a zero-CLIP LoRA also succeeds when `enabled` is stripped.
+    const appendAck = await send("append", [
+        incoming("E58FAF.hash", 0.8, 0),
+        incoming("qianben shan", 0.55, 0.55),
+    ]);
+    assert.equal(appendAck.ok, true, appendAck.error);
+    assert.deepEqual(lorasWidget.value.map((entry) => entry.name), ["moss-masterpieces", "E58FAF.hash", "poppy yuu", "qianben shan"]);
+    assert.equal(Number(lorasWidget.value[1].clipStrength), 0);
+    assert.equal(lorasWidget.value[1].expanded, false);
+});

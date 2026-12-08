@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.9.1 - 2026-12-08
+
+### LoRA Manager v1.2.3 堆应用桥接修复
+- 修复在 ComfyUI + LoRA Manager v1.2.3 工作流（含子图内 Lora Loader 节点）执行「覆盖旧堆」或「追加到原堆」时误报 "LoRA Manager rejected the stack or independent CLIP strength." 并回滚的问题。
+- 桥接回写校验改用有效启用状态比对（兼容 LoRA Manager 仅保存 active、省略 enabled 的数据结构），不再因控件私有 UI 行高亮状态 selected 未清空而误判失败。
+- 兼容上游 applyLoraValuesToText 将文本域权重统一格式化为 2 位小数的行为，确保文本域改写后始终完整写入结构化 loras 控件并触发回调，同时保留零 CLIP 权重与折叠态安全校验。
+- 补充覆盖 ComfyUI v0.47 DOMWidget 与 LoRA Manager v1.2.3 真实交互行为的自动化回归测试。
+
+### LoRA Manager v1.2.3 stack bridge fix
+- Fix false "LoRA Manager rejected the stack or independent CLIP strength." rollbacks when applying (Replace or Append) a LoRA stack onto ComfyUI + LoRA Manager v1.2.3 workflows, including subgraph Lora Loader nodes.
+- Compare effective enabled state in stack verification (supporting LoRA Manager's active-only entries without an enabled field) and ignore ephemeral UI row-selection highlights (`selected`) retained by loras_widget.js across setValue.
+- Accept upstream two-decimal text rounding from applyLoraValuesToText during text-field verification, ensure the structured loras widget always commits and fires callbacks after text writes, and preserve zero-CLIP and collapsed-row safety checks.
+- Add automated regression tests mirroring ComfyUI v0.47 DOMWidget callbacks and LoRA Manager v1.2.3 widget behavior.
+
 ## 1.9.0 - 2026-12-02
 
 ### 大屏看图零闪烁与双图对比

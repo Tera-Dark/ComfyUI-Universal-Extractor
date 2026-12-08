@@ -489,6 +489,12 @@ const numberMatches = (left, right) => {
     return Number.isFinite(a) && Number.isFinite(b) ? a === b : String(left) === String(right);
 };
 
+const textStrengthMatches = (actual, expected) => {
+    if (numberMatches(actual, expected)) return true;
+    const numericExpected = Number(expected);
+    return Number.isFinite(numericExpected) && numberMatches(actual, numericExpected.toFixed(2));
+};
+
 const loraValuesMatch = (left, right) => {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
     return left.every((item, index) => {
@@ -496,11 +502,14 @@ const loraValuesMatch = (left, right) => {
         return loraItemName(item) === loraItemName(other) &&
             numberMatches(item?.strength, other?.strength) &&
             numberMatches(item?.clipStrength, other?.clipStrength) &&
-            Boolean(item?.active) === Boolean(other?.active) &&
-            Boolean(item?.enabled) === Boolean(other?.enabled) &&
+            // Upstream LoRA Manager stores only `active` (and mergeLoras strips
+            // `enabled`), while some custom nodes use `enabled`. Compare effective
+            // enabled state and ignore `selected`, which loras_widget.js derives
+            // from its private UI-highlight closure (`selectedLora`) and preserves
+            // across setValue whenever that LoRA stays in the stack.
+            isLoraEntryEnabled(item) === isLoraEntryEnabled(other) &&
             Boolean(item?.expanded) === Boolean(other?.expanded) &&
-            Boolean(item?.locked) === Boolean(other?.locked) &&
-            Boolean(item?.selected) === Boolean(other?.selected);
+            Boolean(item?.locked) === Boolean(other?.locked);
     });
 };
 
@@ -580,7 +589,7 @@ const applyLoraStackToNode = async (node, incoming, mode) => {
             }
         }
         for (const widget of loraWidgets) {
-            if (!loraValuesMatch(widget.value, preparedValue)) {
+            if (changes.size || !loraValuesMatch(widget.value, preparedValue)) {
                 changes.add(widget);
                 setWidgetValue(node, widget, cloneLoraValue(preparedValue));
             }
@@ -618,6 +627,10 @@ const applyLoraStackToNode = async (node, incoming, mode) => {
             }
             for (const widget of loraWidgets) {
                 if (!loraValuesMatch(widget.value, preparedValue)) {
+                    console.warn("[UniversalGallery] LoRA Manager widget mismatch after sync:", {
+                        actual: widget.value,
+                        expected: preparedValue,
+                    });
                     throw new Error("LoRA Manager rejected the stack or independent CLIP strength.");
                 }
             }
@@ -633,8 +646,8 @@ const applyLoraStackToNode = async (node, incoming, mode) => {
                         const actual = byName.get(loraItemName(item));
                         const model = item.strength ?? item.strength_model ?? 1;
                         const clip = item.clipStrength ?? item.strength_clip ?? model;
-                        return !actual || !numberMatches(actual.strength, model) ||
-                            !numberMatches(actual.clipStrength, clip);
+                        return !actual || !textStrengthMatches(actual.strength, model) ||
+                            !textStrengthMatches(actual.clipStrength, clip);
                     })) {
                     throw new Error("LoRA Manager did not retain all LoRAs and CLIP strengths in the text field.");
                 }
