@@ -296,4 +296,63 @@ describe("image detail", () => {
     fireEvent.click(pickerOption!);
     await waitFor(() => expect(document.body.querySelectorAll(".ue-lightbox-compare-name")[1]).toHaveTextContent("c.png"));
   });
+
+  it("supports selective LoRA picking, weight editing, local status display, and palette color search", async () => {
+    const richMeta: ImageMetadata = {
+      ...metadata,
+      recipe: {
+        source_format: "comfy_prompt",
+        has_workflow: false,
+        positive_prompt: "",
+        negative_prompt: "",
+        checkpoint: "",
+        width: null,
+        height: null,
+        seed: null,
+        steps: 20,
+        cfg: null,
+        sampler: "",
+        scheduler: "",
+        denoise: null,
+        lora_manager: { detected: true, raw_stack: "", loras: [] },
+        loras: [
+          { name: "installed_style", strength_model: 0.8, strength_clip: 0.8, local_status: "installed", local_path: "styles/installed_style.safetensors" },
+          { name: "missing_lora", strength_model: 0.6, strength_clip: 0.6, local_status: "missing", local_path: null },
+        ],
+      },
+    };
+    vi.mocked(galleryApi.getImageMetadata).mockResolvedValueOnce(richMeta);
+    const photoWithPalette: ImageRecord = { ...image("a"), palette: ["#d22030", "#f5f5f7"] };
+    const onSearchByColor = vi.fn();
+    const props = { ...propsFor(photoWithPalette), onSearchByColor };
+    view(props);
+    openInspector();
+
+    await waitFor(() => expect(screen.getByText("installed_style")).toBeInTheDocument());
+    expect(screen.getByText("Installed")).toBeInTheDocument();
+    expect(screen.getByText("Missing locally")).toBeInTheDocument();
+
+    // Uncheck the missing LoRA and tweak the weight of the installed LoRA
+    fireEvent.click(screen.getByRole("button", { name: "missing_lora" }));
+    const weightInput = screen.getByLabelText("installed_style Model");
+    fireEvent.change(weightInput, { target: { value: "0.65" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply selected (1)" }));
+    expect(props.onApplyLoraStack).toHaveBeenCalledWith(
+      photoWithPalette,
+      [
+        expect.objectContaining({
+          name: "installed_style",
+          strength_model: 0.65,
+          strength_clip: 0.65,
+          enabled: true,
+          local_path: "styles/installed_style.safetensors",
+        }),
+      ],
+    );
+
+    // Click dominant palette swatch to search by color
+    fireEvent.click(screen.getByRole("button", { name: "Find images with similar color #d22030" }));
+    expect(onSearchByColor).toHaveBeenCalledWith("#d22030");
+  });
 });

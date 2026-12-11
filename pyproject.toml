@@ -1,7 +1,7 @@
 [project]
 name = "tera-universal-extractor"
-description = "ComfyUI custom node and gallery workspace for prompt libraries, searchable image notes, and reusable extraction workflows."
-version = "1.9.2"
+description = "ComfyUI custom node and Cupertino Craft gallery workspace for OKLab perceptual color search, smart LoRA/rgthree stack workflows, dual-engine visual/semantic reverse image retrieval, and prompt tooling."
+version = "2.0.0"
 license = { file = "LICENSE.txt" }
 readme = "README.md"
 requires-python = ">=3.10"

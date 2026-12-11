@@ -4,7 +4,7 @@ from __future__ import annotations
 from aiohttp import web
 from .execution import execute
 
-PUBLIC_KINDS = {"refresh_index", "fingerprint_assets"}
+PUBLIC_KINDS = {"refresh_index", "fingerprint_assets", "semantic_index"}
 
 
 def handlers(service):
@@ -18,7 +18,12 @@ def handlers(service):
         payload = body.get("payload", {})
         if not isinstance(payload, dict):
             raise ValueError("payload must be an object")
-        allowed = {"subfolder", "force"} if kind == "refresh_index" else {"subfolder", "relative_paths", "limit", "search", "category", "board_id", "date_from", "date_to", "favorites_only", "color_family", "whole_library"}
+        if kind == "refresh_index":
+            allowed = {"subfolder", "force"}
+        elif kind == "semantic_index":
+            allowed = {"whole_library", "model_id"}
+        else:
+            allowed = {"subfolder", "relative_paths", "limit", "search", "category", "board_id", "date_from", "date_to", "favorites_only", "color_family", "whole_library"}
         if set(payload) - allowed:
             raise ValueError("unsupported task parameter")
         payload = dict(payload)
@@ -31,7 +36,7 @@ def handlers(service):
                     raise ValueError("limit must be between 1 and 2000")
             elif key != "relative_paths" and (not isinstance(value, str) or len(value) > 2000):
                 raise ValueError(f"invalid {key}")
-        if payload.get("whole_library") and set(payload) != {"whole_library"}:
+        if payload.get("whole_library") and kind == "fingerprint_assets" and set(payload) != {"whole_library"}:
             raise ValueError("whole_library cannot be combined with scoped parameters")
         subfolder = payload.get("subfolder", "")
         if subfolder:
@@ -48,7 +53,12 @@ def handlers(service):
         if kind == "refresh_index":
             payload["_output_sequence"] = service.get_runtime().output_signals.sequence
             payload["_output_instance"] = service.get_runtime().output_signals.instance
-        job = service.get_runtime().enqueue_fingerprints(payload) if kind == "fingerprint_assets" else scheduler().enqueue(kind, payload)
+        if kind == "fingerprint_assets":
+            job = service.get_runtime().enqueue_fingerprints(payload)
+        elif kind == "semantic_index":
+            job = service.get_runtime().enqueue_semantic_index(payload)
+        else:
+            job = scheduler().enqueue(kind, payload)
         return web.json_response({"job": job}, status=202)
 
     async def create(request):

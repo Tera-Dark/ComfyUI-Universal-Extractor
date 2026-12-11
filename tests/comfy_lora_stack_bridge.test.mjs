@@ -561,3 +561,53 @@ test("succeeds on LoRA Manager v1.2.3 when a retained LoRA is UI-selected, enabl
     assert.equal(Number(lorasWidget.value[1].clipStrength), 0);
     assert.equal(lorasWidget.value[1].expanded, false);
 });
+
+test("supports Power Lora Loader (rgthree) in append and replace modes with resolved local_path", async () => {
+    const createRgthreeNode = () => {
+        const widgets = [
+            { name: "lora_1", type: "custom", value: { on: true, lora: "styles/existing_style.safetensors", strength: 0.9 } },
+        ];
+        return {
+            title: "Power Lora Loader (rgthree)",
+            comfyClass: "Power Lora Loader (rgthree)",
+            widgets,
+            addNewLoraWidget(lora = "None") {
+                const w = { name: `lora_${widgets.length + 1}`, type: "custom", value: { on: true, lora, strength: 1 } };
+                widgets.push(w);
+                return w;
+            },
+            setDirtyCanvas() {},
+        };
+    };
+
+    const rgthreeNode = createRgthreeNode();
+    const { send } = await harness([rgthreeNode], [rgthreeNode]);
+
+    const appendAck = await send("append", [
+        { name: "existing_style", strength_model: 0.7, strength_clip: 0.7, enabled: true, local_path: "styles/existing_style.safetensors" },
+        { name: "new_char", strength_model: 0.85, strength_clip: 0.85, enabled: true, local_path: "chars/new_char.safetensors" },
+    ]);
+    assert.equal(appendAck.ok, true, appendAck.error);
+    assert.equal(appendAck.summary.added, 1);
+    assert.equal(appendAck.summary.updated, 1);
+    assert.deepEqual(
+        copy(rgthreeNode.widgets.map((w) => w.value)),
+        [
+            { on: true, lora: "styles/existing_style.safetensors", strength: 0.7 },
+            { on: true, lora: "chars/new_char.safetensors", strength: 0.85 },
+        ],
+    );
+
+    const replaceAck = await send("replace", [
+        { name: "only_one", strength_model: 0.6, strength_clip: 0.4, enabled: true, local_path: "only_one.safetensors" },
+    ]);
+    assert.equal(replaceAck.ok, true, replaceAck.error);
+    assert.equal(replaceAck.summary.removed, 2);
+    assert.deepEqual(copy(rgthreeNode.widgets[0].value), {
+        on: true,
+        lora: "only_one.safetensors",
+        strength: 0.6,
+        strengthTwo: 0.4,
+    });
+    assert.deepEqual(copy(rgthreeNode.widgets[1].value), { on: false, lora: "None", strength: 1 });
+});

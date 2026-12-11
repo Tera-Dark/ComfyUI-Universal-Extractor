@@ -26,3 +26,13 @@
 验证：`python -m pytest tests/test_image_search.py -q`、前端 `ImageSearchModal.test.tsx`，以及对隔离示例运行 `python scripts/browser_image_search.py http://127.0.0.1:8196`。浏览器用例覆盖真实剪贴板、压缩图、路径复制、目录定位、移动视口、零导入请求与零 JS 错误。
 
 2026-10-15 本机验证：后端完整测试 151 通过（含新增 7 项），前端完整测试 214 通过（含新增 5 项）；typecheck、lint、i18n（925 keys）、compileall、安全审计（0 漏洞）、生产构建、26 条 dist 引用审计与 1.6.0 版本检查通过，LoRA 桥接 11 项通过。隔离浏览器的以图搜图用例和已有桌面/手机图库 smoke 均通过。新增并发用例把两个检索排名任务同时阻塞，确认普通列表请求在解除阻塞前完成。没有运行真实用户图库的召回率或首次全库索引基准，也未部署到用户真实 ComfyUI；发布流程与验证见 [版本记录](VALIDATION-1.6.0.md)。
+
+## 2.0.0 双引擎升级（NumPy 感知哈希 + 可选本地语义向量检索）
+
+- **NumPy 加速与变体召回**：`py/gallery/image_search.py` 对 DCT 感知哈希与 2048 条分块匹配引入 NumPy 向量化加速（无 NumPy 环境保持纯 Python 回退），继续兼容既有 `search_descriptor` 字段而无需强制全库重扫；查询侧自动补充**水平镜像翻转**（`visual_mirrored`）与 **84% 中心裁切**（`visual_cropped`）变体比对。
+- **可选本地离线语义向量检索**：`py/gallery/semantic_search.py` 自动扫描 ComfyUI `models/clip_vision`、`UNIVERSAL_EXTRACTOR_CLIP_VISION_DIRS` 与 `UNIVERSAL_EXTRACTOR_SEMANTIC_MODEL`，按本机已安装运行时加载 `.onnx`（`onnxruntime`）、`.safetensors`/`.pt`/`.bin`（`comfy.clip_vision`）或本地 `transformers` 模型目录（强制 `local_files_only=True`，不联网下载）；向量以 `float16` BLOB 存入 SQLite `gallery_image_embeddings` 表。
+- **扩展接口与后台任务**：
+  - `GET /universal_gallery/api/images/search-status`（支持 `?refresh=1` 重新扫描本地模型目录）：返回视觉指纹与语义引擎的可用状态与索引进度；
+  - `POST /universal_gallery/api/images/search-by-image?mode=visual|hybrid|semantic`：支持上传文件或传入 JSON `{"relative_path": "..."}` 以图库内现有图片直接搜相似图（自动排除自身，保留路径安全校验）；未配置本地模型时 `hybrid` 自动回退至视觉指纹引擎；
+  - 新增公开后台任务 `semantic_index`（通过 `POST /universal_gallery/api/jobs` 或弹窗侧边卡片手动触发）。
+- **详情页联动**：图片详情右侧栏新增「搜索相似图」，点击可带当前图片直达双引擎以图搜图面板。

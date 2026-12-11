@@ -10,7 +10,7 @@
 
 html {
   min-height: 100%;
-  background: #ffffff;
+  background: var(--surface-canvas, #F5F5F7);
   line-height: 1.5;
   -webkit-text-size-adjust: 100%;
 }

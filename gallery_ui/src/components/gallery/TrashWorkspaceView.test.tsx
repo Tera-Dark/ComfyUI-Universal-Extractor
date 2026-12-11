@@ -79,4 +79,24 @@ describe("TrashWorkspaceView", () => {
     await user.click(screen.getByRole("button", { name: "移至系统回收站" }));
     expect(props.onPurgeTrashItem).toHaveBeenCalledWith("trash-1");
   });
+
+  it("portals the drag selection marquee to document.body with viewport coordinates", () => {
+    const { container } = renderTrash({
+      selectionBox: {
+        startX: 320,
+        startY: 200,
+        currentX: 460,
+        currentY: 340,
+        scrollDelta: 20,
+      },
+    });
+
+    expect(container.querySelector(".ue-selection-box")).toBeNull();
+    const marquee = document.body.querySelector<HTMLDivElement>(".ue-selection-box");
+    expect(marquee).not.toBeNull();
+    expect(marquee?.style.left).toBe("320px");
+    expect(marquee?.style.top).toBe("180px");
+    expect(marquee?.style.width).toBe("140px");
+    expect(marquee?.style.height).toBe("160px");
+  });
 });

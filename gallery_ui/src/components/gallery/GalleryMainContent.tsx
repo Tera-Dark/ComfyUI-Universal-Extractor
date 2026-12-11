@@ -1,6 +1,7 @@
 import { memo, useCallback, type FormEvent, type MouseEvent, type MutableRefObject, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import {
+  Check,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
@@ -11,7 +12,6 @@ import {
   Image as ImageIcon,
   Pin,
   Send,
-  Square,
 } from "lucide-react";
 
 import { useI18n } from "../../i18n/I18nProvider";
@@ -173,7 +173,7 @@ const VirtualMasonryCard = memo(({
           aria-label={selected ? t("galleryDeselectImage") : t("gallerySelectImage")}
           title={selected ? t("galleryDeselectImage") : t("gallerySelectImage")}
         >
-          {selected ? <CheckSquare size={13} /> : <Square size={13} />}
+          {selected ? <Check size={13} strokeWidth={2.75} /> : null}
         </button>
 
         <div className={`ue-gallery-actions ${selectionMode ? "is-selecting" : ""}`}>
@@ -364,7 +364,7 @@ export const GalleryMainContent = ({
                     aria-label={selected ? t("galleryDeselectImage") : t("gallerySelectImage")}
                     title={selected ? t("galleryDeselectImage") : t("gallerySelectImage")}
                   >
-                    {selected ? <CheckSquare size={14} /> : <Square size={14} />}
+                    {selected ? <Check size={12} strokeWidth={2.75} /> : null}
                   </button>
                   <button
                     className="ue-gallery-list-thumb"

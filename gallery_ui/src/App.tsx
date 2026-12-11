@@ -157,6 +157,7 @@ function App() {
   }, [library]);
 
   const canUseRawLibraryEditor = library.entryTotal <= 5000;
+  const [pendingSimilarImage, setPendingSimilarImage] = useState<ImageRecord | null>(null);
 
   const updateUiPreferences = (updates: Partial<UiPreferences>) => {
     saveUiPreferences(updates);
@@ -822,6 +823,8 @@ function App() {
               enableImagePrefetch={uiPreferences.enableImagePrefetch}
               interfaceDensity={uiPreferences.interfaceDensity}
               imageDetailOpen={Boolean(gallery.selectedImage)}
+              pendingSimilarImage={pendingSimilarImage}
+              onConsumePendingSimilarImage={() => setPendingSimilarImage(null)}
               onSelectionDragChange={handleGalleryDragChange}
               onSelectionModeActiveChange={setGallerySelectionModeActive}
               onOpenDetail={handleOpenGalleryDetail}
@@ -1072,6 +1075,21 @@ function App() {
               onDeleteFile={handleDeleteSingleImage}
               onOpenWorkflow={handleOpenImageWorkflow}
               onApplyLoraStack={handleApplyImageLoraStack}
+              onSearchByColor={(hex) => {
+                gallery.setSelectedColorFamily(hex);
+                gallery.setPage(1);
+                gallery.setSelectedImage(null);
+                if (activeTab !== "gallery") {
+                  void handleTabChange("gallery");
+                }
+              }}
+              onFindSimilar={(targetImage) => {
+                gallery.setSelectedImage(null);
+                setPendingSimilarImage(targetImage);
+                if (activeTab !== "gallery") {
+                  void handleTabChange("gallery");
+                }
+              }}
               navigation={gallery.detailNavigation}
               onRegisterLeave={registerDetailLeaveGuard}
               onNavigate={(nextIndex) => {

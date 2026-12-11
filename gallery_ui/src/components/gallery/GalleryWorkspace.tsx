@@ -44,6 +44,7 @@ import { GalleryMainContent } from "./GalleryMainContent";
 import { GalleryToolbar } from "./GalleryToolbar";
 import { prefetchGalleryImage } from "./galleryImagePrefetch";
 import { getActiveFilterControlCount, getStoredViewMode, type ContentViewMode } from "./galleryWorkspaceModel";
+import { selectRedundantPaths, type VariantKeepReason, type VariantKeepStrategy } from "./variantSelectionModel";
 import { TrashWorkspaceView } from "./TrashWorkspaceView";
 import { useVirtualMasonry } from "./useVirtualMasonry";
 import { isEditableTarget, placeMenuForEvent, useDismissableLayer } from "../../utils/interaction";
@@ -61,6 +62,8 @@ const MOBILE_DENSITY_STORAGE_KEY = "universal-extractor:mobile-density";
 interface GalleryWorkspaceProps {
   interfaceDensity?: InterfaceDensity;
   imageDetailOpen?: boolean;
+  pendingSimilarImage?: ImageRecord | null;
+  onConsumePendingSimilarImage?: () => void;
   images: ImageRecord[];
   context: GalleryContext | null;
   total: number;
@@ -158,6 +161,8 @@ export const GalleryWorkspace = ({
   selectedImagePaths,
   trashItems,
   isTrashView,
+  pendingSimilarImage,
+  onConsumePendingSimilarImage,
   importMessage,
   importFolderRef,
   onOpenImportFolder,
@@ -233,26 +238,36 @@ export const GalleryWorkspace = ({
   const [variantMode, setVariantMode] = useState(false);
   const [showImageSearch, setShowImageSearch] = useState(false);
   const [imageSearchFile, setImageSearchFile] = useState<File | null>(null);
+  const [imageSearchSource, setImageSearchSource] = useState<ImageRecord | null>(null);
   const [searchLocated, setSearchLocated] = useState(false);
   const [locateTarget, setLocateTarget] = useState<{ path: string; index: number } | null>(null);
   const [returnScroll, setReturnScroll] = useState<{ folder: string; page: number; query: string; top: number } | null>(null);
   const returnFromLocate = useRef<(() => void) | null>(null);
   const locateController = useRef<AbortController | null>(null);
   const closeImageSearch = useCallback(() => {
-    locateController.current?.abort(); setShowImageSearch(false); setImageSearchFile(null); setSearchLocated(false); returnFromLocate.current = null;
+    locateController.current?.abort(); setShowImageSearch(false); setImageSearchFile(null); setImageSearchSource(null); setSearchLocated(false); returnFromLocate.current = null;
   }, []);
+  useEffect(() => {
+    if (!pendingSimilarImage || isTrashView) return;
+    setImageSearchFile(null);
+    setImageSearchSource(pendingSimilarImage);
+    setSearchLocated(false);
+    setShowImageSearch(true);
+    onConsumePendingSimilarImage?.();
+  }, [pendingSimilarImage, isTrashView, onConsumePendingSimilarImage]);
   useEffect(() => () => locateController.current?.abort(), []);
   useEffect(() => {
     if (isTrashView) return;
     const paste = (event: ClipboardEvent) => {
       if (isEditableTarget(event.target) || document.querySelector('[aria-modal="true"]')) return;
       const file = [...(event.clipboardData?.files ?? [])].find((item) => item.type.startsWith("image/"));
-      if (file) { event.preventDefault(); setImageSearchFile(file); setSearchLocated(false); setShowImageSearch(true); }
+      if (file) { event.preventDefault(); setImageSearchFile(file); setImageSearchSource(null); setSearchLocated(false); setShowImageSearch(true); }
     };
     window.addEventListener("paste", paste);
     return () => window.removeEventListener("paste", paste);
   }, [isTrashView]);
   const [variantType, setVariantType] = useState<VariantGroupType | "">("");
+  const [variantKeepStrategy, setVariantKeepStrategy] = useState<VariantKeepStrategy>("smart");
   const { begin: beginVariantRequest, invalidate: invalidateVariantRequest } = useVariantRequests();
 
   const [variantGroups, setVariantGroups] = useState<VariantGroup[]>([]);
@@ -263,6 +278,10 @@ export const GalleryWorkspace = ({
   const [variantImages, setVariantImages] = useState<ImageRecord[]>([]);
   const [variantTotal, setVariantTotal] = useState(0);
   const [variantPage, setVariantPage] = useState(1);
+  const variantSelectionPlan = useMemo(
+    () => selectRedundantPaths(variantImages, variantKeepStrategy, true),
+    [variantImages, variantKeepStrategy],
+  );
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [gridWidth, setGridWidth] = useState(0);
   const [gridScrollMargin, setGridScrollMargin] = useState(0);
@@ -1084,7 +1103,7 @@ export const GalleryWorkspace = ({
           sortOrder={sortOrder}
           searchValue={searchValue}
           onSearchChange={onSearchChange}
-          onImageSearch={() => { setImageSearchFile(null); setSearchLocated(false); setShowImageSearch(true); }}
+          onImageSearch={() => { setImageSearchFile(null); setImageSearchSource(null); setSearchLocated(false); setShowImageSearch(true); }}
           onApplyPendingLiveRefresh={onApplyPendingLiveRefresh}
           onToggleFiltersMenu={() => setShowFiltersMenu((current) => !current)}
           onCloseFiltersMenu={() => setShowFiltersMenu(false)}
@@ -1174,22 +1193,54 @@ export const GalleryWorkspace = ({
                 <ChevronUp size={15} />
                 <span>{t("variantBackToGroups")}</span>
               </button>
-              <div>
+              <div className="ue-variant-detail-info">
                 <span>{t(`variantType_${selectedVariantGroup.type}`)}</span>
                 <strong>{selectedVariantGroup.title}</strong>
+                {variantSelectionPlan.keeper ? (
+                  <span className="ue-variant-keep-pill" title={variantSelectionPlan.keeper.filename}>
+                    {t("variantRecommendedKeep", {
+                      name: variantSelectionPlan.keeper.filename,
+                      target: t(
+                        (
+                          {
+                            pinned: "variantReasonPinned",
+                            highest_res: "variantReasonHighestRes",
+                            largest_file: "variantReasonLargestFile",
+                            newest: "variantReasonNewest",
+                          } satisfies Record<VariantKeepReason, string>
+                        )[variantSelectionPlan.reason],
+                      ),
+                    })}
+                  </span>
+                ) : null}
               </div>
-              <button
-                className="ue-secondary-action"
-                type="button"
-                onClick={() => {
-                  const keep = variantImages[0]?.relative_path;
-                  onSelectionChange(variantImages.map((image) => image.relative_path).filter((path) => path !== keep));
-                  setSelectionMode(true);
-                }}
-              >
-                <CheckSquare size={15} />
-                <span>{t("variantSelectRest")}</span>
-              </button>
+              <div className="ue-variant-detail-actions">
+                <select
+                  className="ue-variant-strategy-select"
+                  aria-label={t("variantKeepStrategy")}
+                  value={variantKeepStrategy}
+                  onChange={(event) => setVariantKeepStrategy(event.target.value as VariantKeepStrategy)}
+                >
+                  <option value="smart">{t("variantKeepSmart")}</option>
+                  <option value="largest">{t("variantKeepLargest")}</option>
+                  <option value="newest">{t("variantKeepNewest")}</option>
+                </select>
+                <button
+                  className="ue-secondary-action"
+                  type="button"
+                  disabled={variantSelectionPlan.redundantPaths.length === 0}
+                  onClick={() => {
+                    onSelectionChange(variantSelectionPlan.redundantPaths);
+                    setSelectionMode(true);
+                    if (variantSelectionPlan.protectedPinnedCount > 0) {
+                      notify(t("variantPinnedProtected", { count: variantSelectionPlan.protectedPinnedCount }), "info");
+                    }
+                  }}
+                >
+                  <CheckSquare size={15} />
+                  <span>{t("variantSelectRedundantCount", { count: variantSelectionPlan.redundantPaths.length })}</span>
+                </button>
+              </div>
             </div>
             {variantLoading && variantImages.length === 0 ? (
               <div className="ue-gallery-state">
@@ -1359,7 +1410,7 @@ export const GalleryWorkspace = ({
         </ErrorBoundary>
       ) : null}
 
-      {showImageSearch && !isTrashView ? <ErrorBoundary name="ImageSearchModal" onReset={closeImageSearch}><Suspense fallback={null}><ImageSearchModal initialFile={imageSearchFile} onClose={closeImageSearch} onOpenDetail={onOpenDetail}
+      {showImageSearch && !isTrashView ? <ErrorBoundary name="ImageSearchModal" onReset={closeImageSearch}><Suspense fallback={null}><ImageSearchModal initialFile={imageSearchFile} initialImage={imageSearchSource} onClose={closeImageSearch} onOpenDetail={onOpenDetail}
         suspended={imageDetailOpen || searchLocated}
         onLocate={(image) => {
           locateController.current?.abort();

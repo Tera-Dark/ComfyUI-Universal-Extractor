@@ -41,6 +41,13 @@ export const VariantGroupsView = ({
   const { t, locale } = useI18n();
   const [query,setQuery] = useState("");
   const [order,setOrder] = useState("latest");
+  const typeCounts = useMemo(() => {
+    const counts: Record<string, number> = { "": groups.length };
+    for (const item of groups) {
+      counts[item.type] = (counts[item.type] ?? 0) + 1;
+    }
+    return counts;
+  }, [groups]);
   const visibleGroups = useMemo(()=>groups.filter(group => `${group.title} ${group.cover_image.filename}`.toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale))).sort((a,b)=>order === "count" ? b.count-a.count : order === "score" ? b.confidence-a.confidence : b.latest_created_at-a.latest_created_at),[groups,query,order,locale]);
   return (
     <div className="ue-variant-workspace" aria-busy={loading}>
@@ -48,8 +55,7 @@ export const VariantGroupsView = ({
         <div>
           <span className="ue-section-kicker">{t("variantKicker")}</span>
           <h2>{t("variantTitle")}</h2>
-          <p>{t("variantSubtitle")}</p>
-          <p className="ue-scope-note">{t("variantScopeNotice")}</p>
+          <p>{t("variantSubtitle")} {t("qolVariantSafety")}</p>
         </div>
         <div className="ue-qol-mode-actions">
         {onExit ? <button className="ue-secondary-action" type="button" onClick={onExit}>{t("qolBackGallery")}</button> : null}
@@ -60,21 +66,26 @@ export const VariantGroupsView = ({
       </header>
 
       <div className="ue-variant-filter-row" aria-label={t("variantFilters")}>
-        {FILTERS.map(({ value, icon: Icon, key }) => (
-          <button
-            key={value || "all"}
-            className={selectedType === value ? "is-active" : ""}
-            type="button"
-            aria-pressed={selectedType === value}
-            onClick={() => onTypeChange(value)}
-          >
-            <Icon size={14} />
-            <span>{t(key)}</span>
-          </button>
-        ))}
+        {FILTERS.map(({ value, icon: Icon, key }) => {
+          const typeCount = selectedType === "" || selectedType === value ? typeCounts[value] : undefined;
+          return (
+            <button
+              key={value || "all"}
+              className={selectedType === value ? "is-active" : ""}
+              type="button"
+              aria-pressed={selectedType === value}
+              onClick={() => onTypeChange(value)}
+            >
+              <Icon size={14} />
+              <span>{t(key)}</span>
+              {typeof typeCount === "number" && typeCount > 0 ? (
+                <span className="ue-variant-filter-count">{typeCount}</span>
+              ) : null}
+            </button>
+          );
+        })}
       </div>
 
-      <p className="ue-qol-note">{t("qolVariantSafety")}</p>
       <div className="ue-variant-tools">
         <input aria-label={t("qolVariantSearch")} placeholder={t("qolVariantSearch")} value={query} onChange={event=>setQuery(event.target.value)}/>
         <select aria-label={t("qolVariantSort")} value={order} onChange={event=>setOrder(event.target.value)}>

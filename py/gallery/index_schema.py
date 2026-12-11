@@ -241,6 +241,24 @@ def _initialize_gallery_index_db(env, connection: sqlite3.Connection):
     connection.execute("CREATE INDEX IF NOT EXISTS idx_gallery_fingerprint_prompt ON gallery_image_fingerprints(prompt_hash)")
     connection.execute("CREATE INDEX IF NOT EXISTS idx_gallery_fingerprint_workflow ON gallery_image_fingerprints(workflow_hash)")
     connection.execute("CREATE INDEX IF NOT EXISTS idx_gallery_fingerprint_filename_group ON gallery_image_fingerprints(filename_group_key)")
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS gallery_image_embeddings (
+            relative_path TEXT PRIMARY KEY,
+            source_id TEXT NOT NULL DEFAULT '',
+            asset_id TEXT NOT NULL DEFAULT '',
+            content_revision INTEGER NOT NULL DEFAULT 0,
+            file_size INTEGER NOT NULL DEFAULT 0,
+            file_mtime_ns INTEGER NOT NULL DEFAULT 0,
+            model_id TEXT NOT NULL DEFAULT '',
+            dim INTEGER NOT NULL DEFAULT 0,
+            embedding BLOB NOT NULL DEFAULT X'',
+            error TEXT NOT NULL DEFAULT '',
+            indexed_at REAL NOT NULL DEFAULT 0
+        )
+        """
+    )
+    connection.execute("CREATE INDEX IF NOT EXISTS idx_gallery_embeddings_model ON gallery_image_embeddings(model_id)")
     env._apply_gallery_index_migrations(connection)
     connection.commit()
 
@@ -364,6 +382,7 @@ def _sync_auxiliary_rows(env, connection: sqlite3.Connection, rows: list[sqlite3
     if removed_paths:
         connection.executemany("DELETE FROM gallery_image_color_family WHERE relative_path = ?", [(path,) for path in removed_paths])
         connection.executemany("DELETE FROM gallery_image_fingerprints WHERE relative_path = ?", [(path,) for path in removed_paths])
+        connection.executemany("DELETE FROM gallery_image_embeddings WHERE relative_path = ?", [(path,) for path in removed_paths])
         if fts:
             connection.executemany("DELETE FROM gallery_images_fts WHERE rowid = ?", [(value,) for value in row_ids(removed_paths).values()])
             connection.executemany("DELETE FROM gallery_fts_rows WHERE relative_path = ?", [(path,) for path in removed_paths])

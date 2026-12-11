@@ -145,7 +145,7 @@ export const OnboardingTour = (props: OnboardingTourProps) => {
           <span>{t("tourStepProgress", {page:index + 1, totalPages:steps.length})}</span>
           <button className="ue-onboarding-close" type="button" onClick={onSkip} aria-label={t("tourClose")}><X size={17}/></button>
         </header>
-        <div className="ue-onboarding-meter" aria-hidden="true"><span style={{width:`${(index + 1) / steps.length * 100}%`}} /></div>
+        <div className="ue-onboarding-meter" aria-hidden="true"><span style={{transform:`scaleX(${(index + 1) / steps.length})`}} /></div>
         <div className="ue-onboarding-content" aria-live="polite" aria-atomic="true">
           <h2 id="ue-onboarding-title">{t(step.title)}</h2>
           <p id="ue-onboarding-body">{t(step.body)}</p>

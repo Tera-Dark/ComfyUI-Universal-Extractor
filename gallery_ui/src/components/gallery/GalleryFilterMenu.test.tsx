@@ -26,4 +26,11 @@ describe("filter and sort independence",()=>{
     const props=setup();const dialog=screen.getByRole("dialog");expect(dialog).toHaveFocus();
     fireEvent.keyDown(dialog,{key:"Escape"});expect(props.onClose).toHaveBeenCalledTimes(1);
   });
+  it("supports picking and applying a custom hex color",()=>{
+    const props=setup();
+    const colorInput=screen.getByLabelText("Custom hue");
+    fireEvent.change(colorInput,{target:{value:"#e11d48"}});
+    expect(props.onColorFamilyChange).toHaveBeenCalledWith("#e11d48");
+    expect(props.onPageChange).toHaveBeenCalledWith(1);
+  });
 });

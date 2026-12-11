@@ -4,10 +4,10 @@
   gap: 14px;
   align-items: center;
   margin: 16px 0;
-  padding: 14px;
-  border: 1px solid rgba(14, 116, 144, 0.18);
-  border-radius: 12px;
-  background: linear-gradient(135deg, rgba(236, 253, 245, 0.86), rgba(240, 249, 255, 0.9));
+  padding: 16px;
+  border: 1px solid var(--separator-hairline);
+  border-radius: 16px;
+  background: var(--surface-primary);
 }
 
 .ue-settings-onboarding-icon {
@@ -17,9 +17,8 @@
   align-items: center;
   justify-content: center;
   border-radius: 10px;
-  background: var(--surface-primary);
-  color: #0369a1;
-  box-shadow: inset 0 0 0 1px rgba(14, 116, 144, 0.14);
+  background: var(--accent-tint);
+  color: var(--accent);
 }
 
 .ue-settings-onboarding-copy {
@@ -29,39 +28,39 @@
 }
 
 .ue-settings-onboarding-copy strong {
-  color: #0f172a;
+  color: var(--label-primary);
   font-size: 14px;
 }
 
 .ue-settings-onboarding-copy small {
-  color: #475569;
+  color: var(--label-secondary);
   font-size: 12px;
   line-height: 1.45;
 }
 
 /* Guided spotlight lives in a portal. It must not inherit generic action styles. */
-.ue-onboarding-layer { position:fixed; inset:0; z-index:2000; color:#202020; }
+.ue-onboarding-layer { position:fixed; inset:0; z-index:2000; color:var(--label-primary); }
 .ue-onboarding-scrim { position:absolute; inset:0; pointer-events:auto; }
-.ue-onboarding-scrim path { fill:rgba(20,20,20,.46); }
-.ue-onboarding-highlight { position:fixed; border:2px solid #fff; border-radius:8px; box-shadow:0 0 0 1px #26262650; pointer-events:none; }
-.ue-onboarding-card { position:fixed; width:min(352px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto; padding:18px 20px 16px; border:1px solid #e7e7e7; border-radius:18px; background: var(--surface-primary); color:#202020; box-shadow:0 12px 48px #00000026; outline:none; font-family:inherit; }
-.ue-onboarding-progress { display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:12px; color:#686868; }
+.ue-onboarding-scrim path { fill:var(--ue-backdrop-scrim); }
+.ue-onboarding-highlight { position:fixed; border:2px solid var(--accent); border-radius:10px; box-shadow:0 0 0 3px var(--accent-ring); pointer-events:none; }
+.ue-onboarding-card { position:fixed; width:min(352px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto; padding:18px 20px 16px; border:1px solid var(--material-border); border-radius:18px; background: var(--material-thick); backdrop-filter: saturate(190%) blur(28px); -webkit-backdrop-filter: saturate(190%) blur(28px); color:var(--label-primary); box-shadow:var(--shadow-sheet); outline:none; font-family:inherit; }
+.ue-onboarding-progress { display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:12px; color:var(--label-tertiary); font-variant-numeric: tabular-nums; }
 .ue-onboarding-close { display:inline-flex; justify-content:center; align-items:center; width:30px; height:30px; border:0; border-radius:8px; background:transparent; color: var(--label-tertiary); cursor:pointer; }
-.ue-onboarding-close:hover { background: var(--surface-grouped); }
-.ue-onboarding-meter { height:3px; border-radius:4px; background:#eee; margin:12px 0 17px; overflow:hidden; }
-.ue-onboarding-meter span { display:block; height:100%; background:#454545; border-radius:4px; transition:width 160ms ease-out; }
-.ue-onboarding-card h2 { font-size:19px; font-weight:600; line-height:1.4; margin:0 0 10px; letter-spacing:-.3px; }
-.ue-onboarding-card p { font-size:14px; line-height:1.7; color:#565656; margin:0; }
-.ue-onboarding-card small { display:block; font-size:12px; line-height:1.5; background:#f5f5f5; color:#707070; padding:8px 10px; border-radius:8px; margin-top:10px; }
+.ue-onboarding-close:hover { background: var(--surface-grouped); color: var(--label-primary); }
+.ue-onboarding-meter { height:3px; border-radius:4px; background:var(--surface-grouped); margin:12px 0 17px; overflow:hidden; }
+.ue-onboarding-meter span { display:block; width:100%; height:100%; background:var(--accent); border-radius:4px; transform-origin:left center; transition:transform 180ms var(--ease-apple-smooth); }
+.ue-onboarding-card h2 { font-size:19px; font-weight:600; line-height:1.4; margin:0 0 10px; letter-spacing:-0.02em; text-wrap:balance; }
+.ue-onboarding-card p { font-size:14px; line-height:1.7; color:var(--label-secondary); margin:0; }
+.ue-onboarding-card small { display:block; font-size:12px; line-height:1.5; background:var(--surface-grouped); color:var(--label-secondary); padding:8px 10px; border-radius:8px; margin-top:10px; }
 .ue-onboarding-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:20px; }
 .ue-onboarding-actions > div { display:flex; align-items:center; gap:6px; }
 .ue-onboarding-actions button { border:0; display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:38px; border-radius:10px; cursor:pointer; font:inherit; font-size:13px; white-space:nowrap; }
-.ue-onboarding-actions .ue-tour-next { background:#212121; color:#fff; padding:0 15px; min-width:92px; }
-.ue-onboarding-actions .ue-tour-next:hover { background:#3a3a3a; }
-.ue-onboarding-actions .ue-tour-skip { background:transparent; color:#646464; padding:0 8px; }
-.ue-onboarding-actions .ue-tour-back { background: var(--surface-grouped); color:#353535; width:36px; }
+.ue-onboarding-actions .ue-tour-next { background:var(--accent); color:#FFFFFF; padding:0 15px; min-width:92px; border-radius:999px; }
+.ue-onboarding-actions .ue-tour-next:hover { background:var(--accent-hover); }
+.ue-onboarding-actions .ue-tour-skip { background:transparent; color:var(--label-secondary); padding:0 8px; }
+.ue-onboarding-actions .ue-tour-back { background: var(--surface-grouped); color:var(--label-primary); width:36px; }
 .ue-onboarding-actions button:disabled { opacity:.35; cursor:default; }
-.ue-onboarding-card button:focus-visible { outline:2px solid #686868; outline-offset:3px; }
+.ue-onboarding-card button:focus-visible { outline:none; box-shadow:0 0 0 3px var(--accent-ring); }
 @media(max-width:480px) { .ue-onboarding-card { padding:16px 18px; } .ue-onboarding-card h2 { font-size:18px; } .ue-onboarding-card p { font-size:13px; } }
 
 .ue-onboarding-card { display:flex; flex-direction:column; }

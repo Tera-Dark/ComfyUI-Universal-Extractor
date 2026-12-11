@@ -1,5 +1,6 @@
 import type { PointerEvent, RefObject } from "react";
-import { CheckSquare, Folder as FolderIcon, RotateCcw, Square, Trash2 } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Check, CheckSquare, Folder as FolderIcon, RotateCcw, Square, Trash2 } from "lucide-react";
 
 import { useI18n } from "../../i18n/I18nProvider";
 import type { TrashItem } from "../../types/universal-gallery";
@@ -148,7 +149,7 @@ export const TrashWorkspaceView = ({
                 aria-label={selected ? t("galleryDeselectImage") : t("gallerySelectImage")}
                 title={selected ? t("galleryDeselectImage") : t("gallerySelectImage")}
               >
-                {selected ? <CheckSquare size={14} /> : <Square size={14} />}
+                {selected ? <Check size={13} strokeWidth={2.75} /> : null}
               </button>
               <div className="ue-trash-card-main">
                 {item.kind === "image" && item.thumb_url ? (
@@ -199,17 +200,25 @@ export const TrashWorkspaceView = ({
             </article>
           );
         })}
-        {selectionEnabled && selectionBox ? (
-          <div
-            className="ue-selection-box"
-            style={{
-              left: Math.min(selectionBox.startX, selectionBox.currentX),
-              top: Math.min(selectionBox.startY, selectionBox.currentY),
-              width: Math.abs(selectionBox.currentX - selectionBox.startX),
-              height: Math.abs(selectionBox.currentY - selectionBox.startY),
-            }}
-          />
-        ) : null}
+        {selectionEnabled && selectionBox && typeof document !== "undefined"
+          ? (() => {
+              const anchorY = selectionBox.startY - (selectionBox.scrollDelta ?? 0);
+              const top = Math.max(56, Math.min(anchorY, selectionBox.currentY));
+              const bottom = Math.min(window.innerHeight, Math.max(anchorY, selectionBox.currentY));
+              return createPortal(
+                <div
+                  className="ue-selection-box"
+                  style={{
+                    left: Math.min(selectionBox.startX, selectionBox.currentX),
+                    top,
+                    width: Math.abs(selectionBox.currentX - selectionBox.startX),
+                    height: Math.max(0, bottom - top),
+                  }}
+                />,
+                document.body,
+              );
+            })()
+          : null}
       </div>
     </div>
   );

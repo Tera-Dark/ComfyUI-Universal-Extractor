@@ -637,6 +637,9 @@ select:focus-visible {
 }
 
 .ue-sidebar-group-header {
+  position: static;
+  top: auto;
+  z-index: auto;
   background: transparent;
   border-radius: 0;
   margin-left: 0;
@@ -790,18 +793,19 @@ select:focus-visible {
 
 .ue-gallery-card.is-selected {
   outline: none;
+  background: var(--surface-primary);
   border-color: var(--accent);
   box-shadow:
-    inset 0 0 0 1px var(--accent),
-    0 0 0 2px var(--accent-tint);
+    0 0 0 1px var(--accent),
+    0 6px 18px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .ue-select-btn.active,
 .ue-gallery-card.is-selected .ue-select-btn.active {
   background: var(--accent);
-  border-color: var(--accent);
+  border: 1.5px solid #FFFFFF;
   color: #FFFFFF;
-  box-shadow: 0 0 0 2px var(--surface-primary);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 36%, transparent);
 }
 
 .ue-dual-transfer-btn--action.is-active {

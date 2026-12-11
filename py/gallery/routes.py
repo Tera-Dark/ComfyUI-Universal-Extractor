@@ -168,6 +168,8 @@ async def api_list_images(request: web.Request) -> web.Response:
     date_from = request.query.get("date_from", "")
     date_to = request.query.get("date_to", "")
     color_family = request.query.get("color_family", "")
+    color_hex = request.query.get("color_hex", "")
+    effective_color_family = color_hex.strip() or color_family
     favorites_only = (
         request.query.get("favorites", "").lower() in {"1", "true", "yes"}
         or request.query.get("pinned", "").lower() in {"1", "true", "yes"}
@@ -178,21 +180,26 @@ async def api_list_images(request: web.Request) -> web.Response:
     try:
         page = _parse_int(request.query.get("page"), "page", 1, min_value=1)
         limit = _parse_int(request.query.get("limit"), "limit", 60, min_value=1, max_value=120)
-        page_result = await run_gallery_task(list_images_page,
-            page=page,
-            limit=limit,
-            search=search,
-            category=category,
-            subfolder=subfolder,
-            board_id=board_id,
-            date_from=date_from,
-            date_to=date_to,
-            favorites_only=favorites_only,
-            color_family=color_family,
-            sort_by=sort_by,
-            sort_order=sort_order,
-            force_refresh=force_refresh,
-        )
+        list_kwargs: dict[str, object] = {
+            "page": page,
+            "limit": limit,
+            "search": search,
+            "category": category,
+            "subfolder": subfolder,
+            "board_id": board_id,
+            "date_from": date_from,
+            "date_to": date_to,
+            "favorites_only": favorites_only,
+            "color_family": effective_color_family,
+            "sort_by": sort_by,
+            "sort_order": sort_order,
+            "force_refresh": force_refresh,
+        }
+        if "color_tolerance" in request.query:
+            list_kwargs["color_tolerance"] = _parse_float(
+                request.query.get("color_tolerance"), "color_tolerance", 0.20, min_value=0.06, max_value=0.45
+            )
+        page_result = await run_gallery_task(list_images_page, **list_kwargs)
     except ValueError as error:
         return _bad_request(str(error))
     except web.HTTPException:
@@ -782,7 +789,8 @@ def register_routes(app, *, history_reader=None, ws_sender=None):
     output_notification, sync_status = sync_handlers(gallery_service)
     _safe_add_route(app.router, "post", "/universal_gallery/api/sync-notifications", output_notification)
     _safe_add_route(app.router, "get", "/universal_gallery/api/sync-status", sync_status)
-    from .image_search_routes import handler as image_search_handler
+    from .image_search_routes import handler as image_search_handler, status_handler as image_search_status_handler
+    _safe_add_route(app.router, "get", "/universal_gallery/api/images/search-status", image_search_status_handler(gallery_service))
     _safe_add_route(app.router, "post", "/universal_gallery/api/images/search-by-image", image_search_handler(gallery_service))
     _safe_add_route(app.router, "post", "/universal_gallery/api/jobs", create_job)
     _safe_add_route(app.router, "get", "/universal_gallery/api/jobs", list_jobs)

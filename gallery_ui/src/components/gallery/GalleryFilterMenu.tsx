@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarX, Check, Pin } from "lucide-react";
 
 import { useI18n } from "../../i18n/I18nProvider";
@@ -57,6 +57,15 @@ export const GalleryFilterMenu = ({
   const previousFocus=useRef<HTMLElement|null>(null);
   useEffect(()=>{previousFocus.current=document.activeElement instanceof HTMLElement ? document.activeElement : null;panel.current?.focus({preventScroll:true});},[]);
   const close=()=>{onClose();previousFocus.current?.focus({preventScroll:true});};
+  const isCustomHexColor = /^#[0-9a-f]{6}$/i.test(selectedColorFamily.trim());
+  const [customHexDraft, setCustomHexDraft] = useState(
+    () => (isCustomHexColor ? selectedColorFamily.trim().toLowerCase() : "#0071e3"),
+  );
+  useEffect(() => {
+    if (/^#[0-9a-f]{6}$/i.test(selectedColorFamily.trim())) {
+      setCustomHexDraft(selectedColorFamily.trim().toLowerCase());
+    }
+  }, [selectedColorFamily]);
   const selectedColorFilter = COLOR_FILTERS.find((option) => option.value === selectedColorFamily);
   const selectedSortOption = SORT_OPTIONS.find((option) => option.value === sortBy) ?? SORT_OPTIONS[0];
   const selectedSortOrderOption = SORT_ORDER_OPTIONS.find((option) => option.value === sortOrder) ?? SORT_ORDER_OPTIONS[0];
@@ -94,7 +103,17 @@ export const GalleryFilterMenu = ({
             onPageChange(1);
           },
         }
-      : null,
+      : isCustomHexColor
+        ? {
+            key: "color",
+            label: selectedColorFamily.trim().toLowerCase(),
+            color: selectedColorFamily.trim().toLowerCase(),
+            onClear: () => {
+              onColorFamilyChange("");
+              onPageChange(1);
+            },
+          }
+        : null,
     dateFrom
       ? {
           key: "dateFrom",
@@ -291,6 +310,47 @@ export const GalleryFilterMenu = ({
                 <em>{getShortColorFamilyLabel(option.value)}</em>
               </button>
             ))}
+          </div>
+          <div className="ue-custom-color-row">
+            <label className="ue-custom-color-picker">
+              <span>{t("galleryCustomColor")}</span>
+              <input
+                type="color"
+                value={customHexDraft}
+                aria-label={t("galleryCustomColor")}
+                onChange={(event) => {
+                  const next = event.target.value.toLowerCase();
+                  setCustomHexDraft(next);
+                  onColorFamilyChange(next);
+                  onPageChange(1);
+                }}
+              />
+              <code className="ue-custom-color-hex">{customHexDraft}</code>
+            </label>
+            <div className="ue-custom-color-actions">
+              <button
+                type="button"
+                className={`ue-secondary-btn ue-custom-color-apply ${isCustomHexColor ? "is-active" : ""}`}
+                onClick={() => {
+                  onColorFamilyChange(customHexDraft);
+                  onPageChange(1);
+                }}
+              >
+                {t("galleryApplyCustomColor")}
+              </button>
+              {isCustomHexColor ? (
+                <button
+                  type="button"
+                  className="ue-filter-link"
+                  onClick={() => {
+                    onColorFamilyChange("");
+                    onPageChange(1);
+                  }}
+                >
+                  {t("galleryClearCustomColor")}
+                </button>
+              ) : null}
+            </div>
           </div>
           {colorIndexStatus && !colorIndexStatus.complete ? (
             <p className="ue-color-index-note">

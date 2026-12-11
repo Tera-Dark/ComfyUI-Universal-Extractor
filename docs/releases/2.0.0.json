@@ -1,0 +1,82 @@
+{
+  "version": "2.0.0",
+  "date": "2026-12-11",
+  "locales": {
+    "zh-CN": [
+      {
+        "title": "Cupertino Craft v2.0 视觉系统与交互精细化",
+        "items": [
+          "建立并落地 Cupertino Craft v2.0 苹果风设计系统规范（docs/DESIGN.md），统一表面材质、圆角阶梯、语义字色与无障碍焦点样式；全站前端通过零大写锁（Uppercase=0）、零布局属性动画（LayoutAnim=0）与饱和毛玻璃规范审计。",
+          "打磨多选框选与滚动体验：重塑图库与垃圾箱蓝框高亮、修复左侧栏搜索框粘性吸顶与目录文字穿插遮挡问题，并修正垃圾箱网格框选水平向右偏移的坐标计算偏差。"
+        ]
+      },
+      {
+        "title": "OKLab / OKLCH 感知色系引擎与色板直搜",
+        "items": [
+          "新增 OKLab / OKLCH 感知色系引擎（color_engine.py，COLOR_INDEX_VERSION 升级至 4）：引入中心主体高斯加权 K-Means 聚类并支持 NumPy 向量化加速与纯 Python 回退。",
+          "支持在筛选面板使用自由取色器进行 #rrggbb 感知距离搜图，并支持在图片详情检视器点击主导色块一键按相近色筛选图库。"
+        ]
+      },
+      {
+        "title": "智能 LoRA 校验、按条微调与 rgthree 适配",
+        "items": [
+          "新增本地 LoRA 解析器（lora_resolver.py）：自动比对 ComfyUI 本地 models/loras 目录，在详情配方中标识每个 LoRA 的安装/缺失状态与规范路径。",
+          "升级详情页 LoRA 应用工作流：支持按条勾选启用、行内编辑模型/CLIP 强度，并在应用缺失条目时给出清晰提示；同步兼容 Power Lora Loader (rgthree) 的追加与替换同步。"
+        ]
+      },
+      {
+        "title": "双引擎以图搜图：NumPy 感知指纹与可选本地语义向量检索",
+        "items": [
+          "优化反向图像检索（image_search.py）：NumPy 矩阵化 DCT 与 Popcount 查表加速匹配，保持现有指纹库免重扫兼容，并在查询侧支持水平镜像翻转（visual_mirrored）与 84% 中心裁切（visual_cropped）识别。",
+          "新增可选离线语义向量引擎（semantic_search.py）：支持自动发现本地 CLIP Vision / SigLIP（.safetensors / .onnx / 离线 transformers）模型，新增 SQLite gallery_image_embeddings 表与 semantic_index 后台任务。",
+          "升级以图搜图弹窗：支持「指纹快搜 / 双引擎融合 / 纯语义搜图」三段切换、模型状态检测、匹配原因角标与双引擎分项分数，并在详情页侧栏新增「搜索相似图」直达入口。"
+        ]
+      },
+      {
+        "title": "变体整理智能保留与创作者工作台升级",
+        "items": [
+          "变体整理新增智能防误删策略（variantSelectionModel）：支持「智能优选（Pin > 高分辨率 > 大体积 > 最新生成）/ 最高分辨率 / 最新生成」三种保留基准，默认跳过并保护额外已 Pin 图片，并在类型筛选按钮上展示数量徽标。",
+          "升级工作台三合一工具流：生成器新增快速预设与风格配方收藏，新增「提示词净化与转换」工具（去重规范、ComfyUI / NovelAI / Anima / 纯标签互转及画师提取一键入队），灵感收集站支持自定义书签管理。"
+        ]
+      }
+    ],
+    "en": [
+      {
+        "title": "Cupertino Craft v2.0 visual system and interaction polish",
+        "items": [
+          "Establish the Cupertino Craft v2.0 design specification (docs/DESIGN.md) unifying layered materials, radius scale, semantic typography, and accessible focus rings with automated CSS audits (zero uppercase transforms, zero layout animations, saturated vibrancy).",
+          "Polish selection and scroll ergonomics: refine Cupertino marquee selection overlays in both Gallery and Trash views, fix sticky sidebar search overlap against scrolled directory rows, and eliminate horizontal coordinate offset in Trash grid box selection."
+        ]
+      },
+      {
+        "title": "OKLab / OKLCH perceptual color engine and palette search",
+        "items": [
+          "Introduce perceptual OKLab/OKLCH color extraction (color_engine.py, COLOR_INDEX_VERSION 4) with center-weighted Gaussian K-Means clustering, NumPy acceleration, and pure-Python fallback.",
+          "Add a free custom hex color picker to Gallery filters and make extracted palette swatches in the image detail inspector clickable for instant perceptual color matching."
+        ]
+      },
+      {
+        "title": "Smart LoRA validation, selective tuning, and rgthree bridge support",
+        "items": [
+          "Add local LoRA resolver (lora_resolver.py) to match recipe entries against installed local LoRA files and surface installed/missing state alongside normalized local_path.",
+          "Upgrade inspector LoRA stack workflows with per-item selection checkboxes, inline model/CLIP strength editing, missing-LoRA warnings, and Power Lora Loader (rgthree) append/replace synchronization in top_menu_extension.js."
+        ]
+      },
+      {
+        "title": "Dual-engine reverse image search: NumPy perceptual hash and optional local semantic vectors",
+        "items": [
+          "Vectorize perceptual hash and color scoring in image_search.py using NumPy while keeping existing stored fingerprints compatible, and add query-time horizontal mirror (visual_mirrored) and 84% center-crop (visual_cropped) rescue matching.",
+          "Add optional offline semantic search (semantic_search.py) supporting local CLIP Vision / SigLIP models (.safetensors, .onnx, or local transformers directories), backed by gallery_image_embeddings in SQLite and background semantic_index jobs.",
+          "Upgrade ImageSearchModal with a 3-mode engine switcher (Visual / Dual Hybrid / Semantic AI), local model readiness card, match-reason badges, sub-scores, and a direct 'Find similar' trigger inside the image detail inspector."
+        ]
+      },
+      {
+        "title": "Smart variant deduplication and Prompt Workbench modernization",
+        "items": [
+          "Add smart keeper selection policies to Variant Groups (Smart: Pinned > Hi-res > File size > Newest, Highest Resolution, or Newest) that protect additional pinned images from redundant cleanup selection, plus filter count badges.",
+          "Upgrade Workbench into a 3-tool creator studio: quick format presets and saved style recipes in the artist generator, a new Prompt Cleaner & Converter tool (deduplication, ComfyUI/NovelAI/Anima weight conversion, and 1-click artist extraction to queue), and custom bookmarks in Inspiration Hub."
+        ]
+      }
+    ]
+  }
+}

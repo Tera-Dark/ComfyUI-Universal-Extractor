@@ -105,6 +105,7 @@ describe("VariantGroupsView", () => {
     await user.clear(screen.getByRole("textbox"));
     await user.type(screen.getByRole("textbox"),"absent");
     expect(container.querySelectorAll(".ue-variant-card")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: /文件序列/ })).toHaveTextContent("2");
   });
 
 });

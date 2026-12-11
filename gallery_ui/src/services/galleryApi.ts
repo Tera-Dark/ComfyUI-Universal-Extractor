@@ -1,6 +1,5 @@
 import { reportJobActivity } from "./jobActivity";
-import type { GalleryJob } from "../types/universal-gallery";
-import type { ImageSearchResponse } from "../types/universal-gallery";
+import type { GalleryJob, ImageSearchMode, ImageSearchResponse, ImageSearchStatusResponse } from "../types/universal-gallery";
 import type {
   BatchUpdateResult,
   BoardMutationResult,
@@ -93,10 +92,28 @@ export const galleryApi = {
   async getReleaseNotes(locale = "zh-CN") {
     return requestJson<import("../types/universal-gallery").ReleaseNotesResponse>(`/universal_gallery/api/release-notes?locale=${encodeURIComponent(locale)}`);
   },
-  async searchByImage(file: File, minimum = 70, signal?: AbortSignal) {
+  async getImageSearchStatus(refresh = false, signal?: AbortSignal) {
+    const query = refresh ? "?refresh=1" : "";
+    return requestJson<ImageSearchStatusResponse>(`/universal_gallery/api/images/search-status${query}`, { signal });
+  },
+  async searchByImage(file: File, minimum = 70, signal?: AbortSignal, mode?: ImageSearchMode, modelId?: string) {
     const body = new FormData();
     body.append("image", file);
-    return requestJson<ImageSearchResponse>(`/universal_gallery/api/images/search-by-image?minimum=${minimum}`, { method: "POST", body, signal });
+    const params = new URLSearchParams({ minimum: String(minimum) });
+    if (mode && mode !== "visual") params.set("mode", mode);
+    if (modelId?.trim()) params.set("model_id", modelId.trim());
+    return requestJson<ImageSearchResponse>(`/universal_gallery/api/images/search-by-image?${params}`, { method: "POST", body, signal });
+  },
+  async searchByGalleryImage(relativePath: string, minimum = 70, signal?: AbortSignal, mode?: ImageSearchMode, modelId?: string) {
+    const params = new URLSearchParams({ minimum: String(minimum) });
+    if (mode && mode !== "visual") params.set("mode", mode);
+    if (modelId?.trim()) params.set("model_id", modelId.trim());
+    return requestJson<ImageSearchResponse>(`/universal_gallery/api/images/search-by-image?${params}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ relative_path: relativePath }),
+      signal,
+    });
   },
   async listJobs(signal?: AbortSignal, after?: number) {
     const wait = after === undefined ? "" : `&after=${after}&wait_ms=15000`;
@@ -105,7 +122,7 @@ export const galleryApi = {
   async getJob(id: string, signal?: AbortSignal) {
     return requestJson<{ job: GalleryJob }>(`/universal_gallery/api/jobs/${encodeURIComponent(id)}`, { signal });
   },
-  async createJob(kind: "refresh_index" | "fingerprint_assets", payload: Record<string, unknown>) {
+  async createJob(kind: "refresh_index" | "fingerprint_assets" | "semantic_index", payload: Record<string, unknown>) {
     return requestJson<{ job: GalleryJob }>("/universal_gallery/api/jobs", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, payload }),
     });

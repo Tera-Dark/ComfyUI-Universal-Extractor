@@ -96,6 +96,9 @@ export interface ImageRecipeLora {
   name: string;
   strength_model: number | string | null;
   strength_clip: number | string | null;
+  local_status?: "installed" | "missing" | "unknown";
+  local_path?: string | null;
+  local_name?: string | null;
 }
 
 export interface ImageRecipeLoraManagerItem extends ImageRecipeLora {
@@ -438,7 +441,7 @@ export interface TrashItem {
 
 export interface GalleryJob {
   id: string;
-  kind: "refresh_index" | "fingerprint_assets" | "colors" | "dimensions";
+  kind: "refresh_index" | "fingerprint_assets" | "semantic_index" | "colors" | "dimensions";
   state: "queued" | "running" | "cancelling" | "succeeded" | "failed" | "cancelled";
   completed: number;
   total: number;
@@ -449,13 +452,61 @@ export interface GalleryJob {
   payload: Record<string, unknown>;
 }
 
+export type ImageSearchMode = "visual" | "semantic" | "hybrid";
+
+export type ImageSearchMatchReason =
+  | "exact_file"
+  | "visual_match"
+  | "visual_mirrored"
+  | "visual_cropped"
+  | "semantic_match"
+  | "hybrid_match";
+
+export interface ImageSearchStatusResponse {
+  visual: {
+    available: boolean;
+    accelerated: boolean;
+    indexed: number;
+    total: number;
+    pending: number;
+  };
+  semantic: {
+    available: boolean;
+    backend: string | null;
+    model_id: string;
+    model_name: string;
+    dim: number;
+    indexed: number;
+    total: number;
+    pending: number;
+    reason?: string;
+    model_dirs?: string[];
+    available_models?: Array<{ id: string; name: string; backend: string }>;
+  };
+}
+
 export interface ImageSearchResponse {
-  matches: Array<{ image: ImageRecord; score: number; match_type: "exact" | "similar"; full_path: string }>;
+  matches: Array<{
+    image: ImageRecord;
+    score: number;
+    match_type: "exact" | "similar";
+    match_reason?: ImageSearchMatchReason;
+    visual_score?: number;
+    semantic_score?: number;
+    full_path: string;
+  }>;
   indexed: number;
   total: number;
   pending: number;
+  semantic_pending?: number;
   failed: number;
+  mode?: ImageSearchMode;
+  engine_used?: string;
+  model_id?: string;
+  semantic_fallback?: boolean;
+  semantic_status?: ImageSearchStatusResponse["semantic"];
   job?: GalleryJob;
+  semantic_job?: GalleryJob;
 }
 
 export interface DetailNavigationState {

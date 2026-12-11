@@ -1,7 +1,8 @@
 .ue-modal-backdrop--lightbox {
   padding: 0;
-  background: rgba(10, 10, 12, 0.78);
-  backdrop-filter: blur(12px);
+  background: rgba(12, 12, 14, 0.94);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .ue-lightbox-shell {
@@ -60,14 +61,15 @@
   justify-content: center;
   width: 56px;
   height: 96px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--lightbox-border);
   border-radius: 999px;
-  background: rgba(34, 29, 31, 0.48);
-  color: rgba(255, 255, 255, 0.9);
+  background: var(--lightbox-surface);
+  color: var(--lightbox-fg-soft);
   cursor: pointer;
   transform: translateY(-50%);
-  backdrop-filter: blur(16px);
-  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.18);
+  backdrop-filter: saturate(145%) blur(14px);
+  -webkit-backdrop-filter: saturate(145%) blur(14px);
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.24);
   transition:
     background-color var(--ue-duration-fast) var(--ue-ease),
     border-color var(--ue-duration-fast) var(--ue-ease),
@@ -222,6 +224,20 @@
   white-space: nowrap;
 }
 
+.ue-detail-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ue-detail-find-similar-btn {
+  border: 1px solid var(--ue-line-subtle);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+}
+
 .ue-detail-link--icon {
   width: 34px;
   padding: 0;
@@ -295,8 +311,9 @@
   gap: 14px;
   margin-top: 6px;
   padding: 12px 14px;
-  border-radius: 16px;
-  background: rgba(250, 250, 250, 0.9);
+  border-radius: 14px;
+  background: var(--surface-grouped);
+  border: 1px solid var(--separator-hairline);
 }
 
 .ue-detail-savecopy {
@@ -455,15 +472,54 @@
 }
 
 .ue-recipe-lora-chip {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  padding: 8px 11px;
+  padding: 8px 10px;
   border-radius: 10px;
   background: var(--surface-primary);
   border: 1px solid var(--separator-hairline);
   font-size: 12px;
+  transition: opacity var(--ue-duration-fast) var(--ue-ease-snappy), border-color var(--ue-duration-fast) var(--ue-ease-snappy);
+}
+
+.ue-recipe-lora-chip.is-unchecked {
+  opacity: 0.54;
+}
+
+.ue-lora-check-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1.5px solid var(--separator-strong);
+  background: transparent;
+  color: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--ue-duration-fast) var(--ue-ease-snappy), border-color var(--ue-duration-fast) var(--ue-ease-snappy), transform 110ms var(--ease-apple-snappy);
+}
+
+.ue-lora-check-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.ue-lora-check-btn.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #FFFFFF;
+}
+
+.ue-recipe-lora-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .ue-recipe-lora-name {
@@ -474,20 +530,100 @@
   white-space: nowrap;
 }
 
+.ue-lora-local-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.ue-lora-local-status.is-installed {
+  color: var(--semantic-green);
+}
+
+.ue-lora-local-status.is-missing {
+  color: var(--semantic-amber);
+}
+
 .ue-recipe-lora-weights {
   display: flex;
+  align-items: center;
   gap: 6px;
   flex-shrink: 0;
 }
 
-.ue-recipe-lora-weight-tag {
-  padding: 0;
-  border-radius: 0;
+.ue-lora-weight-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 7px;
+  background: var(--surface-grouped);
+  border: 1px solid var(--separator-hairline);
+}
+
+.ue-lora-weight-input span {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--label-tertiary);
+}
+
+.ue-lora-weight-input input {
+  width: 44px;
+  border: 0;
   background: transparent;
+  padding: 0;
   color: var(--accent);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  outline: none;
+}
+
+.ue-detail-palette-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 7px;
+}
+
+.ue-detail-swatch-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 6px;
+  border-radius: 10px;
+  border: 1px solid var(--separator-hairline);
+  background: var(--surface-primary);
+  color: var(--label-secondary);
+  cursor: pointer;
+  transition: border-color var(--ue-duration-fast) var(--ue-ease-snappy), background-color var(--ue-duration-fast) var(--ue-ease-snappy), transform 110ms var(--ease-apple-snappy);
+}
+
+.ue-detail-swatch-btn:hover {
+  border-color: var(--accent);
+  background: var(--surface-grouped);
+  color: var(--label-primary);
+}
+
+.ue-detail-swatch-btn:active {
+  transform: scale(0.97);
+}
+
+.ue-detail-swatch-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--separator-strong);
+}
+
+.ue-detail-swatch-btn code {
+  font-family: var(--ue-font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
 }
 
 .ue-recipe-params-grid {
@@ -1046,12 +1182,13 @@
   z-index: 1;
   padding: 8px 12px;
   border-radius: 999px;
-  background: rgba(22, 22, 26, 0.58);
-  color: rgba(255, 255, 255, 0.92);
+  background: rgba(22, 22, 26, 0.62);
+  color: var(--lightbox-fg-soft);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  backdrop-filter: blur(12px);
+  backdrop-filter: saturate(145%) blur(12px);
+  -webkit-backdrop-filter: saturate(145%) blur(12px);
   pointer-events: none;
 }
 
@@ -1181,13 +1318,14 @@
   width: 90%;
   padding: 36px 28px;
   border-radius: 20px;
-  background: rgba(24, 24, 28, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(24, 24, 28, 0.84);
+  border: 1px solid var(--lightbox-border);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(20px);
-  color: #f4f4f5;
+  backdrop-filter: saturate(160%) blur(20px);
+  -webkit-backdrop-filter: saturate(160%) blur(20px);
+  color: var(--lightbox-fg);
   user-select: none;
-  animation: ue-fade-in 0.2s ease-out;
+  animation: ue-fade-in 0.2s var(--ease-apple-smooth);
 }
 
 .ue-lightbox-fallback-icon {
@@ -1282,11 +1420,12 @@
   max-width: min(720px, calc(100vw - 120px));
   padding: 6px 8px;
   border-radius: 16px;
-  background: rgba(18, 18, 22, 0.76);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(18, 18, 22, 0.78);
+  border: 1px solid var(--lightbox-border);
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(16px);
-  animation: ue-fade-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  backdrop-filter: saturate(160%) blur(18px);
+  -webkit-backdrop-filter: saturate(160%) blur(18px);
+  animation: ue-fade-in 0.2s var(--ease-apple-smooth);
   pointer-events: auto;
 }
 

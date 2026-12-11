@@ -380,6 +380,7 @@ def _save_image_index_to_db(env, index: dict[str, Any]):
     with env.get_runtime().scan_commit(), env._connect_gallery_index_db() as connection:
         connection.execute("DELETE FROM gallery_images")
         connection.execute("DELETE FROM gallery_image_fingerprints")
+        connection.execute("DELETE FROM gallery_image_embeddings")
         scanned_at = time.time()
         rows = []
         for image in index.get("images", []):

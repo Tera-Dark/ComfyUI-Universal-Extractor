@@ -407,6 +407,31 @@ const parseIncomingStrength = (value, fallback, name) => {
     return numeric;
 };
 
+const loraStem = (value) =>
+    String(value || "")
+        .replace(/\\/g, "/")
+        .split("/")
+        .pop()
+        .replace(/\.(safetensors|pt|ckpt|bin)$/i, "")
+        .trim()
+        .toLowerCase();
+
+const isRgthreePowerLoraNode = (node) => {
+    if (!node) return false;
+    const exactClass = normalizeNodeText(node?.comfyClass || node?.type);
+    if (exactClass === "power lora loader (rgthree)") {
+        return true;
+    }
+    const label = [node?.type, node?.title, node?.name, node?.comfyClass].map(normalizeNodeText).join(" ");
+    if (label.includes("power lora loader")) {
+        return true;
+    }
+    return Array.isArray(node?.widgets) && node.widgets.some((widget) =>
+        /^lora_\d+$/i.test(String(widget?.name || "")) &&
+        widget?.value && typeof widget.value === "object" && "lora" in widget.value,
+    );
+};
+
 const makeLorasWidgetValue = (loraManager) => dedupeLorasByLastName(
     loraManager.loras.filter(isLoraEntryEnabled).map((item) => {
         const name = loraItemName(item);
@@ -414,8 +439,10 @@ const makeLorasWidgetValue = (loraManager) => dedupeLorasByLastName(
             throw new Error("Invalid LoRA name in image metadata.");
         }
         const strength = parseIncomingStrength(item.strength_model, 1, name);
+        const localPath = typeof item.local_path === "string" ? item.local_path.trim() : "";
         return {
             name,
+            localPath,
             strength,
             clipStrength: parseIncomingStrength(item.strength_clip, strength, name),
             active: true,
@@ -532,10 +559,11 @@ const loraValuesMatch = (left, right) => {
 };
 
 const cloneLoraValue = (value) => value.map((item) => {
+    const { localPath: _ignoredLocalPath, ...rest } = item;
     const strength = item.strength ?? item.strength_model ?? 1;
     const clip = item.clipStrength ?? item.strength_clip ?? strength;
     return {
-        ...item,
+        ...rest,
         // Upstream's widget setter uses `clipStrength || strength`. A numeric
         // zero with a nonzero model strength would be lost; "0" is truthy and
         // is accepted by its number inputs and text syntax formatter.
@@ -689,6 +717,87 @@ const applyLoraStackToNode = async (node, incoming, mode) => {
     }
 };
 
+const applyLoraStackToRgthreeNode = (node, incoming, mode) => {
+    const widgets = Array.isArray(node?.widgets) ? node.widgets : [];
+    const loraWidgets = widgets.filter((widget) =>
+        /^lora_\d+$/i.test(String(widget?.name || "")) &&
+        widget?.value && typeof widget.value === "object" && "lora" in widget.value,
+    );
+    const activeExisting = loraWidgets
+        .map((widget) => widget.value)
+        .filter((val) => val && typeof val.lora === "string" && val.lora.trim() && val.lora.trim().toLowerCase() !== "none");
+
+    const incomingEntries = incoming.map((item) => {
+        const loraFile = item.localPath || item.name;
+        const strength = Number(item.strength ?? 1);
+        const clipStrength = Number(item.clipStrength ?? strength);
+        const entry = {
+            on: true,
+            lora: loraFile,
+            strength: Number.isFinite(strength) ? strength : 1,
+        };
+        if (Number.isFinite(clipStrength) && clipStrength !== entry.strength) {
+            entry.strengthTwo = clipStrength;
+        }
+        return entry;
+    });
+
+    const existingStems = new Set(activeExisting.map((entry) => loraStem(entry.lora)));
+    const incomingByStem = new Map(incomingEntries.map((entry) => [loraStem(entry.lora), entry]));
+
+    let nextEntries;
+    let summary;
+    if (mode === "replace") {
+        nextEntries = incomingEntries;
+        summary = {
+            applied: incomingEntries.length,
+            added: incomingEntries.filter((entry) => !existingStems.has(loraStem(entry.lora))).length,
+            updated: incomingEntries.filter((entry) => existingStems.has(loraStem(entry.lora))).length,
+            removed: activeExisting.filter((entry) => !incomingByStem.has(loraStem(entry.lora))).length,
+            target: nodeLabel(node),
+        };
+    } else {
+        const merged = activeExisting.map((entry) => {
+            const matched = incomingByStem.get(loraStem(entry.lora));
+            return matched ? { ...entry, ...matched } : { ...entry };
+        });
+        const appended = incomingEntries.filter((entry) => !existingStems.has(loraStem(entry.lora)));
+        nextEntries = [...merged, ...appended];
+        summary = {
+            applied: incomingEntries.length,
+            added: appended.length,
+            updated: incomingEntries.length - appended.length,
+            removed: 0,
+            target: nodeLabel(node),
+        };
+    }
+
+    for (let i = 0; i < Math.max(loraWidgets.length, nextEntries.length); i += 1) {
+        const desired = nextEntries[i] ?? { on: false, lora: "None", strength: 1 };
+        if (i < loraWidgets.length) {
+            setWidgetValue(node, loraWidgets[i], desired);
+            continue;
+        }
+        if (typeof node.addNewLoraWidget === "function") {
+            const created = node.addNewLoraWidget(desired.lora);
+            if (created) {
+                setWidgetValue(node, created, desired);
+                continue;
+            }
+        }
+        if (Array.isArray(node.widgets)) {
+            node.widgets.push({
+                name: `lora_${i + 1}`,
+                type: "custom",
+                value: desired,
+            });
+        }
+    }
+
+    markNodeDirty(node);
+    return summary;
+};
+
 const applyLoraStackPayload = async (payload) => {
     if (payload?.mode !== "append" && payload?.mode !== "replace") {
         return { ok: false, error: "Select Append or Replace from a refreshed gallery page." };
@@ -708,20 +817,22 @@ const applyLoraStackPayload = async (payload) => {
 
     const rawCandidates = [...getSelectedGraphNodes(), ...getAllGraphNodes()]
         .filter((node, index, list) => node && list.indexOf(node) === index)
-        .filter(isLoraManagerNode);
+        .filter((node) => isLoraManagerNode(node) || isRgthreePowerLoraNode(node));
     // Prefer active (non-muted, non-bypassed) nodes before falling back to muted/bypassed nodes.
     const activeCandidates = rawCandidates.filter((node) => node?.mode !== 2 && node?.mode !== 4);
     const inactiveCandidates = rawCandidates.filter((node) => node?.mode === 2 || node?.mode === 4);
     const candidates = [...activeCandidates, ...inactiveCandidates];
     for (const node of candidates) {
         try {
-            const summary = await applyLoraStackToNode(node, incoming, payload.mode);
+            const summary = isLoraManagerNode(node)
+                ? await applyLoraStackToNode(node, incoming, payload.mode)
+                : applyLoraStackToRgthreeNode(node, incoming, payload.mode);
             if (summary) return { ok: true, summary };
         } catch (error) {
             return { ok: false, error: error?.message || "Unable to apply the LoRA stack." };
         }
     }
-    return { ok: false, error: "No writable LoRA Manager node in the current graph." };
+    return { ok: false, error: "No writable LoRA Manager or Power Lora Loader node in the current graph." };
 };
 
 const createExtensionObject = (useActionBar) => {

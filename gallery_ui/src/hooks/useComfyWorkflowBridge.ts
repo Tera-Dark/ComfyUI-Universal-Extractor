@@ -3,7 +3,7 @@ import type { ConfirmOptions } from "../components/shared/ConfirmDialog";
 import type { RunOperationOptions } from "../components/shared/OperationStatusCenter";
 import { useI18n } from "../i18n/I18nProvider";
 import { galleryApi } from "../services/galleryApi";
-import type { ImageRecord } from "../types/universal-gallery";
+import type { ImageRecord, ImageRecipeLoraManager, ImageRecipeLoraManagerItem } from "../types/universal-gallery";
 import {
   trySendLoraStackToExistingComfyPage,
   trySendWorkflowToExistingComfyPage,
@@ -84,22 +84,47 @@ export function useComfyWorkflowBridge({
     }).catch(() => undefined);
   }, [confirm, runOperation, t]);
 
-  const handleApplyImageLoraStack = useCallback(async (image: ImageRecord) => {
-    const loraManager = await runOperation(async () => {
-      const metadata = await galleryApi.getImageMetadata(image.relative_path);
-      const stack = metadata.recipe?.lora_manager;
-      if (
-        !stack?.detected ||
-        !Array.isArray(stack.loras) ||
-        !stack.loras.some((item) => item && item.enabled !== false && typeof item.name === "string" && item.name.trim())
-      ) {
+  const handleApplyImageLoraStack = useCallback(async (
+    image: ImageRecord,
+    selectedLoras?: ImageRecipeLoraManagerItem[],
+  ) => {
+    let loraManager: ImageRecipeLoraManager | null = null;
+    if (selectedLoras && selectedLoras.length > 0) {
+      const enabled = selectedLoras.filter((item) => item && item.enabled !== false && typeof item.name === "string" && item.name.trim());
+      if (!enabled.length) return;
+      loraManager = {
+        detected: true,
+        raw_stack: "",
+        loras: enabled,
+      };
+    } else {
+      loraManager = await runOperation(async () => {
+        const metadata = await galleryApi.getImageMetadata(image.relative_path);
+        const stack = metadata.recipe?.lora_manager;
+        if (
+          stack?.detected &&
+          Array.isArray(stack.loras) &&
+          stack.loras.some((item) => item && item.enabled !== false && typeof item.name === "string" && item.name.trim())
+        ) {
+          return stack;
+        }
+        const fallbackLoras = metadata.recipe?.loras ?? [];
+        const usableFallback: ImageRecipeLoraManagerItem[] = fallbackLoras
+          .filter((item) => item && typeof item.name === "string" && item.name.trim())
+          .map((item) => ({ ...item, enabled: true }));
+        if (usableFallback.length > 0) {
+          return {
+            detected: true,
+            raw_stack: "",
+            loras: usableFallback,
+          };
+        }
         throw new Error(t("loraStackApplyNoStack"));
-      }
-      return stack;
-    }, {
-      pending: t("loraStackReading"),
-      error: (error) => (error instanceof Error ? error.message : t("loraStackApplyNoStack")),
-    }).catch(() => null);
+      }, {
+        pending: t("loraStackReading"),
+        error: (error) => (error instanceof Error ? error.message : t("loraStackApplyNoStack")),
+      }).catch(() => null);
+    }
     if (!loraManager) return;
 
     const activeByName = new Map(
@@ -112,10 +137,14 @@ export function useComfyWorkflowBridge({
       const clip = Number(item.strength_clip ?? model);
       return Number.isFinite(model) && Number.isFinite(clip) && model !== clip;
     }).length;
+    const missingCount = [...activeByName.values()].filter((item) => item.local_status === "missing").length;
+    const warningParts: string[] = [];
+    if (differentClipCount) warningParts.push(t("loraStackClipWarning", { count: differentClipCount }));
+    if (missingCount) warningParts.push(t("loraMissingWarning", { count: missingCount }));
     const choice = await choose({
       title: t("loraStackApply"),
       message: t("loraStackApplyConfirm", { name: image.relative_path, count: activeByName.size }) +
-        (differentClipCount ? `\n${t("loraStackClipWarning", { count: differentClipCount })}` : ""),
+        (warningParts.length ? `\n${warningParts.join("\n")}` : ""),
       tone: "warning",
       confirmLabel: t("loraStackAppend"),
       alternativeLabel: t("loraStackReplace"),

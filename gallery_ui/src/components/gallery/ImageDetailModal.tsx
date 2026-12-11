@@ -40,7 +40,7 @@ import { useI18n } from "../../i18n/I18nProvider";
 import { galleryApi } from "../../services/galleryApi";
 import { useConfirm } from "../shared/ConfirmDialog";
 import { useToast } from "../shared/ToastViewport";
-import type { DetailNavigationState, ImageMetadata, ImageRecord, VariantGroup } from "../../types/universal-gallery";
+import type { DetailNavigationState, ImageMetadata, ImageRecipeLoraManagerItem, ImageRecord, VariantGroup } from "../../types/universal-gallery";
 import { formatFileSize, formatLongDateTime } from "../../utils/formatters";
 import { isEditableTarget } from "../../utils/interaction";
 import { loadDecodedImage, preferredScrollBehavior } from "../../utils/imageLoading";
@@ -73,7 +73,9 @@ interface ImageDetailModalProps {
   onRenameFile: (relativePath: string, newFilename: string) => Promise<void>;
   onDeleteFile: (relativePath: string) => Promise<void>;
   onOpenWorkflow: (image: ImageRecord) => Promise<void>;
-  onApplyLoraStack: (image: ImageRecord) => Promise<void>;
+  onApplyLoraStack: (image: ImageRecord, selectedLoras?: ImageRecipeLoraManagerItem[]) => Promise<void>;
+  onSearchByColor?: (hex: string) => void;
+  onFindSimilar?: (image: ImageRecord) => void;
   navigation: DetailNavigationState | null;
   onNavigate: (index: number) => void;
   onRegisterLeave?: (guard: (() => Promise<boolean>) | null) => void;
@@ -88,6 +90,8 @@ export const ImageDetailModal = ({
   onDeleteFile,
   onOpenWorkflow,
   onApplyLoraStack,
+  onSearchByColor,
+  onFindSimilar,
   navigation,
   onNavigate,
   onRegisterLeave,
@@ -1057,6 +1061,8 @@ export const ImageDetailModal = ({
             onCopySeed={handleCopySeed}
             onOpenWorkflow={onOpenWorkflow}
             onApplyLoraStack={onApplyLoraStack}
+            onSearchByColor={onSearchByColor}
+            onFindSimilar={onFindSimilar}
           />
 
           {navigation && navigation.items.length > 1 && showFilmstrip ? (

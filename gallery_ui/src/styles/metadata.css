@@ -67,8 +67,8 @@
 .ue-metadata-backdrop {
   z-index: var(--ue-layer-modal);
   background: var(--ue-backdrop-scrim);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: saturate(140%) blur(8px);
+  -webkit-backdrop-filter: saturate(140%) blur(8px);
 }
 
 .ue-metadata-modal {

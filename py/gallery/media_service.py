@@ -7,10 +7,14 @@ import uuid
 import time
 import sqlite3
 import hashlib
-import colorsys
 from threading import Lock
 from typing import Any
+from .color_engine import (
+    color_family_from_rgb as _oklab_color_family_from_rgb,
+    extract_color_profile_from_rgba as _oklab_extract_color_profile_from_rgba,
+)
 from .execution import QUERY_ONLY
+from .lora_resolver import enrich_recipe_loras
 
 def _read_image_dimensions(env, full_path: str) -> tuple[int, int]:
     if not env.HAS_PIL:
@@ -30,35 +34,7 @@ def _rgb_to_hex(env, red: int, green: int, blue: int) -> str:
 
 
 def _color_family_from_rgb(env, red: int, green: int, blue: int) -> str:
-    hue, saturation, value = colorsys.rgb_to_hsv(red / 255, green / 255, blue / 255)
-    hue_degrees = hue * 360
-    luma = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255
-
-    if value < 0.16:
-        return "black"
-    if value > 0.92 and saturation < 0.14:
-        return "white"
-    if saturation < 0.16:
-        return "gray"
-    if 18 <= hue_degrees < 48 and saturation > 0.26 and luma < 0.52:
-        return "brown"
-    if hue_degrees < 15 or hue_degrees >= 345:
-        return "red"
-    if hue_degrees < 42:
-        return "orange"
-    if hue_degrees < 68:
-        return "yellow"
-    if hue_degrees < 155:
-        return "green"
-    if hue_degrees < 190:
-        return "cyan"
-    if hue_degrees < 250:
-        return "blue"
-    if hue_degrees < 292:
-        return "purple"
-    if hue_degrees < 345:
-        return "pink"
-    return "gray"
+    return _oklab_color_family_from_rgb(red, green, blue)
 
 
 def _encode_color_families(env, families: list[str]) -> str:
@@ -92,10 +68,13 @@ def _extract_image_color_profile(env, full_path: str, relative_path: str = "") -
 
     try:
         with env.guarded_image_open(sample_path) as image:
-            image.thumbnail((96, 96))
+            image.thumbnail((64, 64))
             rgba_image = image.convert("RGBA")
             try:
-                pixels = env.extract_rgba_pixels(rgba_image)
+                profile = _oklab_extract_color_profile_from_rgba(
+                    rgba_image,
+                    min_ratio=float(getattr(env, "COLOR_FAMILY_MIN_RATIO", 0.25)),
+                )
             finally:
                 rgba_image.close()
     except env.DecompressionBombError as error:
@@ -106,109 +85,7 @@ def _extract_image_color_profile(env, full_path: str, relative_path: str = "") -
             return env._extract_image_color_profile(full_path, "")
         return dict(env.COLOR_PROFILE_DEFAULT)
 
-    visible_pixels: list[tuple[int, int, int]] = [
-        (int(red), int(green), int(blue))
-        for red, green, blue, alpha in pixels
-        if int(alpha) >= 24
-    ]
-    if not visible_pixels:
-        return dict(env.COLOR_PROFILE_DEFAULT)
-
-    bucket_map: dict[tuple[int, int, int], list[int]] = {}
-    family_pixel_counts: dict[str, int] = {}
-    saturation_sum = 0.0
-    luma_sum = 0.0
-
-    for red, green, blue in visible_pixels:
-        _hue, saturation, value = colorsys.rgb_to_hsv(red / 255, green / 255, blue / 255)
-        luma = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255
-        saturation_sum += saturation
-        luma_sum += luma
-        bucket = (red // 32, green // 32, blue // 32)
-        if bucket not in bucket_map:
-            bucket_map[bucket] = [0, 0, 0, 0]
-        bucket_map[bucket][0] += 1
-        bucket_map[bucket][1] += red
-        bucket_map[bucket][2] += green
-        bucket_map[bucket][3] += blue
-        family = env._color_family_from_rgb(red, green, blue)
-        family_pixel_counts[family] = family_pixel_counts.get(family, 0) + 1
-
-    if not bucket_map:
-        return dict(env.COLOR_PROFILE_DEFAULT)
-
-    total_pixels = len(visible_pixels)
-
-    def bucket_score(bucket: list[int]) -> float:
-        count, red_sum, green_sum, blue_sum = bucket
-        red = round(red_sum / count)
-        green = round(green_sum / count)
-        blue = round(blue_sum / count)
-        _hue, saturation, value = colorsys.rgb_to_hsv(red / 255, green / 255, blue / 255)
-        family = env._color_family_from_rgb(red, green, blue)
-        neutral_penalty = 0.26 if family in {"white", "gray"} else 0.72 if family == "black" else 1.0
-        highlight_bonus = 1.0 + min(0.85, saturation * 1.35)
-        value_penalty = 0.68 if value > 0.95 and saturation < 0.2 else 1.0
-        return count * neutral_penalty * highlight_bonus * value_penalty
-
-    ranked_buckets = sorted(bucket_map.values(), key=bucket_score, reverse=True)
-    dominant_count, dominant_red, dominant_green, dominant_blue = ranked_buckets[0]
-    dominant_rgb = (
-        round(dominant_red / dominant_count),
-        round(dominant_green / dominant_count),
-        round(dominant_blue / dominant_count),
-    )
-    palette = []
-    seen_colors: set[str] = set()
-    color_family_scores = {
-        family: round(count / total_pixels, 4)
-        for family, count in sorted(family_pixel_counts.items(), key=lambda item: item[1], reverse=True)
-    }
-    base_color_families = [
-        family
-        for family, score in color_family_scores.items()
-        if score >= env.COLOR_FAMILY_MIN_RATIO
-    ]
-    color_families = list(base_color_families)
-    warm_score = sum(color_family_scores.get(family, 0) for family in ["red", "orange", "yellow", "pink", "brown"])
-    cool_score = sum(color_family_scores.get(family, 0) for family in ["green", "cyan", "blue", "purple"])
-    if warm_score >= env.COLOR_FAMILY_MIN_RATIO:
-        color_families.append("warm")
-    if cool_score >= env.COLOR_FAMILY_MIN_RATIO:
-        color_families.append("cool")
-    if (saturation_sum / len(visible_pixels)) < 0.18:
-        color_families.append("low_saturation")
-    for count, red_sum, green_sum, blue_sum in ranked_buckets[:10]:
-        red = round(red_sum / count)
-        green = round(green_sum / count)
-        blue = round(blue_sum / count)
-        color = env._rgb_to_hex(red, green, blue)
-        if color not in seen_colors:
-            palette.append(color)
-            seen_colors.add(color)
-        if len(palette) >= 6:
-            break
-
-    dominant_family = env._color_family_from_rgb(*dominant_rgb)
-    primary_family = base_color_families[0] if base_color_families else dominant_family
-
-    return {
-        "dominant_color": env._rgb_to_hex(*dominant_rgb),
-        "color_family": primary_family,
-        "color_families_text": env._encode_color_families(color_families),
-        "color_family_scores_json": json.dumps(
-            {
-                **color_family_scores,
-                "warm": round(warm_score, 4),
-                "cool": round(cool_score, 4),
-                "low_saturation": round(1.0 if (saturation_sum / len(visible_pixels)) < 0.18 else 0.0, 4),
-            },
-            ensure_ascii=False,
-        ),
-        "palette_json": json.dumps(palette, ensure_ascii=False),
-        "color_saturation": round(saturation_sum / len(visible_pixels), 4),
-        "color_luma": round(luma_sum / len(visible_pixels), 4),
-    }
+    return profile if profile else dict(env.COLOR_PROFILE_DEFAULT)
 
 
 def _color_index_is_current(env, connection: sqlite3.Connection) -> bool:
@@ -747,7 +624,7 @@ def get_image_metadata(env, relative_path: str) -> dict:
     metadata = env.get_runtime().processor.extract_metadata(full_path)
     workflow = metadata.get("workflow")
     summary = env.build_prompt_summary(metadata)
-    recipe = env.extract_generation_recipe(metadata)
+    recipe = enrich_recipe_loras(env.extract_generation_recipe(metadata))
     if not summary.get("size") or recipe.get("width") is None or recipe.get("height") is None:
         img_w, img_h = env._read_image_dimensions(full_path)
         if img_w > 0 and img_h > 0:

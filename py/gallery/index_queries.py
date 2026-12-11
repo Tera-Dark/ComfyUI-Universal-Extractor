@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timedelta
 from typing import Any
 
+from .color_engine import hex_to_oklab, normalize_hex_color, palette_color_distance
 from .execution import QUERY_ONLY
 
 
@@ -199,19 +200,26 @@ def list_images_page(
     date_to: str = "",
     favorites_only: bool = False,
     color_family: str = "",
+    color_hex: str = "",
+    color_tolerance: float = 0.20,
     sort_by: str = "created_at",
     sort_order: str = "desc",
     force_refresh: bool = False,
 ) -> dict[str, Any]:
     sources, signature = env.ensure_image_index_db_current(force_refresh=force_refresh, scope=subfolder)
     source_by_id = {source["id"]: source for source in sources}
+    target_hex = normalize_hex_color(color_hex) or normalize_hex_color(color_family if color_family.strip().startswith("#") else "")
+    effective_color_family = "" if target_hex else color_family
     where_sql, params, fts_query = env._build_image_filter_sql(
-        search, category, subfolder, board_id, date_from, date_to, favorites_only, color_family
+        search, category, subfolder, board_id, date_from, date_to, favorites_only, effective_color_family
     )
+    if target_hex:
+        where_sql = f"{where_sql} AND dominant_color <> ''"
     normalized_search = search.strip().lower()
     safe_page = max(1, int(page or 1))
     safe_limit = max(1, min(200, int(limit or 60)))
     offset = (safe_page - 1) * safe_limit
+    clamped_tolerance = max(0.06, min(0.45, float(color_tolerance or 0.20)))
     with env._connect_gallery_index_db() as connection:
         env._ensure_auxiliary_tables_current(connection)
         if not QUERY_ONLY.get() and not env._color_index_is_current(connection):
@@ -219,11 +227,11 @@ def list_images_page(
         if not QUERY_ONLY.get():
             env._schedule_dimension_backfill_if_needed(connection, sources, signature)
         env._sync_image_state_to_index_db(connection)
-        try:
-            total = int(
-                connection.execute(f"SELECT COUNT(*) AS total FROM gallery_images WHERE {where_sql}", params).fetchone()["total"]
-            )
-            rows = connection.execute(
+
+        def fetch_rows(sql_where: str, sql_params: list[Any], *, apply_limit: bool) -> list[sqlite3.Row]:
+            limit_clause = "LIMIT ? OFFSET ?" if apply_limit else ""
+            query_params = [*sql_params, safe_limit, offset] if apply_limit else sql_params
+            return connection.execute(
                 f"""
                 SELECT asset_id, content_revision, relative_path, source_id, source_relative_path, filename, relative_dir,
                        subfolder, display_subfolder, size, image_width, image_height, created_at, modified_at, file_mtime_ns,
@@ -231,12 +239,22 @@ def list_images_page(
                        dominant_color, color_family, color_families_text,
                        color_family_scores_json, palette_json, color_saturation, color_luma
                 FROM gallery_images
-                WHERE {where_sql}
+                WHERE {sql_where}
                 ORDER BY {_image_sort_sql(sort_by, sort_order)}
-                LIMIT ? OFFSET ?
+                {limit_clause}
                 """,
-                [*params, safe_limit, offset],
+                query_params,
             ).fetchall()
+
+        try:
+            if target_hex:
+                candidate_rows = fetch_rows(where_sql, params, apply_limit=False)
+                total = len(candidate_rows)
+            else:
+                total = int(
+                    connection.execute(f"SELECT COUNT(*) AS total FROM gallery_images WHERE {where_sql}", params).fetchone()["total"]
+                )
+                rows = fetch_rows(where_sql, params, apply_limit=True)
         except sqlite3.OperationalError:
             if not fts_query:
                 raise
@@ -246,23 +264,41 @@ def list_images_page(
                 1,
             )
             fallback_params = [f"%{normalized_search}%" if value == fts_query else value for value in params]
-            total = int(
-                connection.execute(f"SELECT COUNT(*) AS total FROM gallery_images WHERE {fallback_where}", fallback_params).fetchone()["total"]
-            )
-            rows = connection.execute(
-                f"""
-                SELECT asset_id, content_revision, relative_path, source_id, source_relative_path, filename, relative_dir,
-                       subfolder, display_subfolder, size, image_width, image_height, created_at, modified_at, file_mtime_ns,
-                       title, category, notes, pinned, boards_text,
-                       dominant_color, color_family, color_families_text,
-                       color_family_scores_json, palette_json, color_saturation, color_luma
-                FROM gallery_images
-                WHERE {fallback_where}
-                ORDER BY {_image_sort_sql(sort_by, sort_order)}
-                LIMIT ? OFFSET ?
-                """,
-                [*fallback_params, safe_limit, offset],
-            ).fetchall()
+            if target_hex:
+                candidate_rows = fetch_rows(fallback_where, fallback_params, apply_limit=False)
+                total = len(candidate_rows)
+            else:
+                total = int(
+                    connection.execute(f"SELECT COUNT(*) AS total FROM gallery_images WHERE {fallback_where}", fallback_params).fetchone()["total"]
+                )
+                rows = fetch_rows(fallback_where, fallback_params, apply_limit=True)
+
+        if target_hex:
+            target_lab = hex_to_oklab(target_hex)
+            if target_lab is None:
+                rows = []
+                total = 0
+            else:
+                lab_cache: dict[str, tuple[float, float, float] | None] = {}
+                scored_rows: list[tuple[float, int, sqlite3.Row]] = []
+                for row in candidate_rows:
+                    try:
+                        palette = json.loads(str(row["palette_json"] or "[]"))
+                        if not isinstance(palette, list):
+                            palette = []
+                    except Exception:
+                        palette = []
+                    dist = palette_color_distance(
+                        target_lab,
+                        palette,
+                        str(row["dominant_color"] or ""),
+                        lab_cache=lab_cache,
+                    )
+                    if dist <= clamped_tolerance:
+                        scored_rows.append((dist, -int(row["created_at"] or 0), row))
+                scored_rows.sort(key=lambda entry: (round(entry[0], 5), entry[1]))
+                total = len(scored_rows)
+                rows = [entry[2] for entry in scored_rows[offset : offset + safe_limit]]
         connection.commit()
 
     env._schedule_color_index_backfill(sources, signature, [str(row["relative_path"]) for row in rows])

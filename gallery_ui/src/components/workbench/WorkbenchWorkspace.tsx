@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpRight,
+  Bookmark,
   BookmarkPlus,
   Compass,
   Copy,
@@ -16,6 +17,7 @@ import {
   Star,
   ToggleLeft,
   ToggleRight,
+  Trash2,
   Wand2,
   X,
 } from "lucide-react";
@@ -25,6 +27,13 @@ import { useOperationStatus } from "../shared/OperationStatusCenter";
 import { useI18n } from "../../i18n/I18nProvider";
 import { galleryApi } from "../../services/galleryApi";
 import type { LibraryInfo } from "../../types/universal-gallery";
+import {
+  cleanAndDedupePrompt,
+  convertPromptWeights,
+  extractArtistTags,
+  splitPromptTags,
+  type PromptWeightTarget,
+} from "./promptToolsModel";
 import "../../styles/workbench.css";
 
 interface WorkbenchWorkspaceProps {
@@ -33,7 +42,7 @@ interface WorkbenchWorkspaceProps {
   onLibrarySelect: (name: string) => Promise<void>;
 }
 
-type WorkbenchTool = "artist" | "inspiration";
+type WorkbenchTool = "artist" | "prompt_tools" | "inspiration";
 type GeneratorMode = "pure" | "standard" | "creative" | "nai";
 type FilterMode = "none" | "gt" | "lt";
 type BracketStyle = "paren" | "curly" | "square";
@@ -42,11 +51,21 @@ type InspirationSort = "recommendation" | "frequency" | "name";
 type InspirationType = "all" | "moodboard" | "portfolio" | "illustration" | "product" | "ai";
 
 const LS_KEY = "ue-artist-generator-v2";
+const RECIPES_LS_KEY = "ue-workbench-recipes-v1";
+const CUSTOM_SITES_LS_KEY = "ue-workbench-custom-sites-v1";
 
 interface ArtistCandidate {
   name: string;
   other_names?: string[] | string;
   post_count?: number;
+}
+
+interface SavedStyleRecipe {
+  id: string;
+  name: string;
+  prompt: string;
+  artists: string[];
+  createdAt: number;
 }
 
 interface InspirationSite {
@@ -59,9 +78,10 @@ interface InspirationSite {
   regionKey: string;
   descriptionKey: string;
   bestForKey: string;
+  isCustom?: boolean;
 }
 
-const inspirationSites: InspirationSite[] = [
+const builtInInspirationSites: InspirationSite[] = [
   {
     id: "pinterest",
     title: "Pinterest",
@@ -216,6 +236,16 @@ const normalizeAnimaTag = (tag: string) => {
   return `@${normalizeArtistWords(trimmed)}`;
 };
 
+const readStoredJson = <T,>(key: string, fallback: T): T => {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+};
+
 export const WorkbenchWorkspace = ({
   libraries,
   activeLibraryName,
@@ -249,10 +279,45 @@ export const WorkbenchWorkspace = ({
   const [previewCandidates, setPreviewCandidates] = useState<ArtistCandidate[]>([]);
   const [previewTotal, setPreviewTotal] = useState(0);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
+
+  // Stage 4: Saved style recipes
+  const [savedRecipes, setSavedRecipes] = useState<SavedStyleRecipe[]>(() => {
+    const loaded = readStoredJson<unknown[]>(RECIPES_LS_KEY, []);
+    return Array.isArray(loaded)
+      ? loaded.filter((item): item is SavedStyleRecipe =>
+          Boolean(item && typeof item === "object" && "id" in item && "prompt" in item),
+        )
+      : [];
+  });
+  const [recipeNameInput, setRecipeNameInput] = useState("");
+
+  // Stage 4: Prompt cleaner & converter
+  const [promptInput, setPromptInput] = useState("");
+  const [promptOutput, setPromptOutput] = useState("");
+  const [promptStatusNote, setPromptStatusNote] = useState("");
+
+  // Stage 4: Inspiration Hub + custom sites
+  const [customSites, setCustomSites] = useState<InspirationSite[]>(() => {
+    const loaded = readStoredJson<unknown[]>(CUSTOM_SITES_LS_KEY, []);
+    return Array.isArray(loaded)
+      ? loaded.filter((item): item is InspirationSite =>
+          Boolean(item && typeof item === "object" && "id" in item && "url" in item),
+        )
+      : [];
+  });
+  const [showAddSiteForm, setShowAddSiteForm] = useState(false);
+  const [customSiteName, setCustomSiteName] = useState("");
+  const [customSiteUrl, setCustomSiteUrl] = useState("");
+
   const [inspirationQuery, setInspirationQuery] = useState("");
   const [inspirationSort, setInspirationSort] = useState<InspirationSort>("recommendation");
   const [inspirationType, setInspirationType] = useState<InspirationType>("all");
   const [selectedInspirationId, setSelectedInspirationId] = useState("pinterest");
+
+  const allInspirationSites = useMemo(
+    () => [...customSites, ...builtInInspirationSites],
+    [customSites],
+  );
 
   const preferredLibrary = useMemo(() => {
     return (
@@ -263,8 +328,8 @@ export const WorkbenchWorkspace = ({
   }, [libraries]);
 
   const selectedInspiration = useMemo(
-    () => inspirationSites.find((site) => site.id === selectedInspirationId) ?? inspirationSites[0],
-    [selectedInspirationId],
+    () => allInspirationSites.find((site) => site.id === selectedInspirationId) ?? allInspirationSites[0],
+    [allInspirationSites, selectedInspirationId],
   );
 
   const resultTokenCount = useMemo(
@@ -275,15 +340,17 @@ export const WorkbenchWorkspace = ({
     () => formattedOutput.split(",").map((part) => part.trim()).filter(Boolean).length,
     [formattedOutput],
   );
+  const promptInputTagCount = useMemo(() => splitPromptTags(promptInput).length, [promptInput]);
+  const detectedArtists = useMemo(() => extractArtistTags(promptInput), [promptInput]);
 
   const filteredInspirationSites = useMemo(() => {
     const normalizedQuery = inspirationQuery.trim().toLowerCase();
-    const filtered = inspirationSites.filter((site) => {
+    const filtered = allInspirationSites.filter((site) => {
       const matchesType = inspirationType === "all" || site.type === inspirationType;
       const searchableText = [
         site.title,
-        t(site.descriptionKey),
-        t(site.bestForKey),
+        site.isCustom ? site.url : t(site.descriptionKey),
+        site.isCustom ? "" : t(site.bestForKey),
         t(site.regionKey),
         t(`inspirationType_${site.type}`),
       ].join(" ").toLowerCase();
@@ -291,6 +358,7 @@ export const WorkbenchWorkspace = ({
     });
 
     return filtered.sort((left, right) => {
+      if (left.isCustom !== right.isCustom) return left.isCustom ? -1 : 1;
       if (inspirationSort === "frequency") {
         return right.frequency - left.frequency;
       }
@@ -299,7 +367,7 @@ export const WorkbenchWorkspace = ({
       }
       return right.recommendation - left.recommendation;
     });
-  }, [inspirationQuery, inspirationSort, inspirationType, t]);
+  }, [allInspirationSites, inspirationQuery, inspirationSort, inspirationType, t]);
 
   useEffect(() => {
     if (!filteredInspirationSites.length) {
@@ -323,62 +391,56 @@ export const WorkbenchWorkspace = ({
   }, [selectedLibrary, activeLibraryName, onLibrarySelect]);
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(LS_KEY);
-      if (!raw) return;
-      const stored = JSON.parse(raw) as Record<string, unknown>;
-      if (typeof stored.mode === "string") setMode(stored.mode as GeneratorMode);
-      if (typeof stored.artistCount === "number") setArtistCount(stored.artistCount);
-      if (typeof stored.postCountFilterMode === "string") setPostCountFilterMode(stored.postCountFilterMode as FilterMode);
-      if (typeof stored.postCountThreshold === "number") setPostCountThreshold(stored.postCountThreshold);
-      if (typeof stored.creativeBracketStyle === "string") setCreativeBracketStyle(stored.creativeBracketStyle as BracketStyle);
-      if (typeof stored.creativeNestLevels === "number") setCreativeNestLevels(stored.creativeNestLevels);
-      if (typeof stored.standardWeightMin === "number") setStandardWeightMin(stored.standardWeightMin);
-      if (typeof stored.standardWeightMax === "number") setStandardWeightMax(stored.standardWeightMax);
-      if (typeof stored.naiWeightMin === "number") setNaiWeightMin(stored.naiWeightMin);
-      if (typeof stored.naiWeightMax === "number") setNaiWeightMax(stored.naiWeightMax);
-      if (typeof stored.enableCustomFormat === "boolean") setEnableCustomFormat(stored.enableCustomFormat);
-      if (typeof stored.customFormatString === "string") setCustomFormatString(stored.customFormatString);
-      if (typeof stored.formatToolMode === "string") setFormatToolMode(stored.formatToolMode as FormatToolMode);
-      if (typeof stored.customFormatToolString === "string") setCustomFormatToolString(stored.customFormatToolString);
-      if (Array.isArray(stored.preselectedNames)) {
-        setPreselectedNames(stored.preselectedNames.filter((item): item is string => typeof item === "string"));
-      }
-      if (typeof stored.finalResult === "string") setFinalResult(stored.finalResult);
-      if (typeof stored.formattedOutput === "string") setFormattedOutput(stored.formattedOutput);
-      if (typeof stored.activeTool === "string") setActiveTool(stored.activeTool as WorkbenchTool);
-      if (typeof stored.inspirationSort === "string") setInspirationSort(stored.inspirationSort as InspirationSort);
-      if (typeof stored.inspirationType === "string") setInspirationType(stored.inspirationType as InspirationType);
-    } catch {
-      // ignore invalid persisted state
+    const stored = readStoredJson<Record<string, unknown> | null>(LS_KEY, null);
+    if (!stored) return;
+    if (typeof stored.mode === "string") setMode(stored.mode as GeneratorMode);
+    if (typeof stored.artistCount === "number") setArtistCount(stored.artistCount);
+    if (typeof stored.postCountFilterMode === "string") setPostCountFilterMode(stored.postCountFilterMode as FilterMode);
+    if (typeof stored.postCountThreshold === "number") setPostCountThreshold(stored.postCountThreshold);
+    if (typeof stored.creativeBracketStyle === "string") setCreativeBracketStyle(stored.creativeBracketStyle as BracketStyle);
+    if (typeof stored.creativeNestLevels === "number") setCreativeNestLevels(stored.creativeNestLevels);
+    if (typeof stored.standardWeightMin === "number") setStandardWeightMin(stored.standardWeightMin);
+    if (typeof stored.standardWeightMax === "number") setStandardWeightMax(stored.standardWeightMax);
+    if (typeof stored.naiWeightMin === "number") setNaiWeightMin(stored.naiWeightMin);
+    if (typeof stored.naiWeightMax === "number") setNaiWeightMax(stored.naiWeightMax);
+    if (typeof stored.enableCustomFormat === "boolean") setEnableCustomFormat(stored.enableCustomFormat);
+    if (typeof stored.customFormatString === "string") setCustomFormatString(stored.customFormatString);
+    if (typeof stored.formatToolMode === "string") setFormatToolMode(stored.formatToolMode as FormatToolMode);
+    if (typeof stored.customFormatToolString === "string") setCustomFormatToolString(stored.customFormatToolString);
+    if (Array.isArray(stored.preselectedNames)) {
+      setPreselectedNames(stored.preselectedNames.filter((item): item is string => typeof item === "string"));
     }
+    if (typeof stored.finalResult === "string") setFinalResult(stored.finalResult);
+    if (typeof stored.formattedOutput === "string") setFormattedOutput(stored.formattedOutput);
+    if (typeof stored.activeTool === "string") setActiveTool(stored.activeTool as WorkbenchTool);
+    if (typeof stored.inspirationSort === "string") setInspirationSort(stored.inspirationSort as InspirationSort);
+    if (typeof stored.inspirationType === "string") setInspirationType(stored.inspirationType as InspirationType);
   }, []);
 
   useEffect(() => {
-    const payload = {
-      mode,
-      artistCount,
-      postCountFilterMode,
-      postCountThreshold,
-      creativeBracketStyle,
-      creativeNestLevels,
-      standardWeightMin,
-      standardWeightMax,
-      naiWeightMin,
-      naiWeightMax,
-      enableCustomFormat,
-      customFormatString,
-      formatToolMode,
-      customFormatToolString,
-      preselectedNames,
-      finalResult,
-      formattedOutput,
-      activeTool,
-      inspirationSort,
-      inspirationType,
-    };
     try {
-      window.localStorage.setItem(LS_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(LS_KEY, JSON.stringify({
+        mode,
+        artistCount,
+        postCountFilterMode,
+        postCountThreshold,
+        creativeBracketStyle,
+        creativeNestLevels,
+        standardWeightMin,
+        standardWeightMax,
+        naiWeightMin,
+        naiWeightMax,
+        enableCustomFormat,
+        customFormatString,
+        formatToolMode,
+        customFormatToolString,
+        preselectedNames,
+        finalResult,
+        formattedOutput,
+        activeTool,
+        inspirationSort,
+        inspirationType,
+      }));
     } catch {
       // ignore persistence issues
     }
@@ -404,6 +466,42 @@ export const WorkbenchWorkspace = ({
     inspirationSort,
     inspirationType,
   ]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(RECIPES_LS_KEY, JSON.stringify(savedRecipes.slice(0, 30)));
+    } catch {
+      // ignore persistence issues
+    }
+  }, [savedRecipes]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CUSTOM_SITES_LS_KEY, JSON.stringify(customSites));
+    } catch {
+      // ignore persistence issues
+    }
+  }, [customSites]);
+
+  const applyGeneratorPreset = (preset: "anima" | "comfy" | "nai" | "pure") => {
+    if (preset === "anima") {
+      setMode("pure");
+      setEnableCustomFormat(true);
+      setCustomFormatString("@{name}");
+      setFormatToolMode("anima");
+    } else if (preset === "comfy") {
+      setMode("standard");
+      setEnableCustomFormat(false);
+      setFormatToolMode("custom");
+    } else if (preset === "nai") {
+      setMode("nai");
+      setEnableCustomFormat(false);
+      setFormatToolMode("custom");
+    } else {
+      setMode("pure");
+      setEnableCustomFormat(false);
+    }
+  };
 
   const applyFormatTool = () => {
     if (!finalResult.trim()) {
@@ -510,6 +608,75 @@ export const WorkbenchWorkspace = ({
     }
   };
 
+  const handleSaveRecipe = () => {
+    const prompt = (formattedOutput.trim() || finalResult.trim());
+    if (!prompt) return;
+    const defaultName =
+      preselectedNames.slice(0, 2).join(" · ") ||
+      splitPromptTags(prompt).slice(0, 2).join(", ").slice(0, 32) ||
+      "Recipe";
+    const name = recipeNameInput.trim() || defaultName;
+    const entry: SavedStyleRecipe = {
+      id: `recipe-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      prompt,
+      artists: [...preselectedNames],
+      createdAt: Date.now(),
+    };
+    setSavedRecipes((current) => [entry, ...current].slice(0, 30));
+    setRecipeNameInput("");
+    pushToast(t("workbenchRecipeSaved"), "success");
+  };
+
+  const handleCleanPrompt = () => {
+    const res = cleanAndDedupePrompt(promptInput);
+    setPromptOutput(res.output);
+    setPromptStatusNote(t("workbenchPromptCleaned", { shown: res.beforeCount, total: res.afterCount, removed: res.removedCount }));
+  };
+
+  const handleConvertWeights = (target: PromptWeightTarget) => {
+    const converted = convertPromptWeights(promptInput, target);
+    setPromptOutput(converted);
+    setPromptStatusNote("");
+  };
+
+  const handleSendArtistsToQueue = () => {
+    if (!detectedArtists.length) return;
+    const existingLower = new Set(preselectedNames.map((n) => n.toLowerCase()));
+    const incoming = detectedArtists.filter((name) => !existingLower.has(name.toLowerCase()));
+    const merged = [...preselectedNames, ...incoming].slice(0, 20);
+    const addedCount = merged.length - preselectedNames.length;
+    setPreselectedNames(merged);
+    pushToast(t("workbenchPromptSentArtists", { added: addedCount }), "success");
+  };
+
+  const handleAddCustomSite = () => {
+    const cleanUrl = customSiteUrl.trim();
+    if (!/^https?:\/\/.+/i.test(cleanUrl)) {
+      pushToast(t("inspirationInvalidUrl"), "error");
+      return;
+    }
+    const cleanName = customSiteName.trim() || cleanUrl.replace(/^https?:\/\//i, "").split("/")[0];
+    const id = `custom-${Date.now()}`;
+    const newSite: InspirationSite = {
+      id,
+      title: cleanName,
+      url: cleanUrl,
+      type: "moodboard",
+      frequency: 75,
+      recommendation: 85,
+      regionKey: "inspirationRegionGlobal",
+      descriptionKey: "inspirationCustomBadge",
+      bestForKey: "inspirationCustomBadge",
+      isCustom: true,
+    };
+    setCustomSites((current) => [newSite, ...current]);
+    setSelectedInspirationId(id);
+    setCustomSiteName("");
+    setCustomSiteUrl("");
+    setShowAddSiteForm(false);
+  };
+
   return (
     <section className="ue-workspace ue-workspace--workbench ue-animate-in" data-tour-id="workbench-workspace">
       <div className="ue-pane-header ue-pane-header--compact ue-workbench-hero">
@@ -518,31 +685,37 @@ export const WorkbenchWorkspace = ({
           <h2>{t("workbenchAppTitle")}</h2>
           <p>{t("workbenchAppSubtitle")}</p>
         </div>
-
       </div>
 
       <div className="ue-workbench-app-shell">
         <aside className="ue-workbench-rail" aria-label={t("workbenchToolShelf")}>
-
           <button
+            type="button"
             className={`ue-workbench-tool-tab ${activeTool === "artist" ? "is-active" : ""}`}
             aria-pressed={activeTool === "artist"}
             onClick={() => setActiveTool("artist")}
           >
             <Wand2 size={17} />
             <span>{t("toolArtistGenerator")}</span>
-
           </button>
           <button
+            type="button"
+            className={`ue-workbench-tool-tab ${activeTool === "prompt_tools" ? "is-active" : ""}`}
+            aria-pressed={activeTool === "prompt_tools"}
+            onClick={() => setActiveTool("prompt_tools")}
+          >
+            <Sparkles size={17} />
+            <span>{t("toolPromptTools")}</span>
+          </button>
+          <button
+            type="button"
             className={`ue-workbench-tool-tab ${activeTool === "inspiration" ? "is-active" : ""}`}
             aria-pressed={activeTool === "inspiration"}
             onClick={() => setActiveTool("inspiration")}
           >
             <Images size={17} />
             <span>{t("toolInspirationHub")}</span>
-
           </button>
-
         </aside>
 
         <div className="ue-workbench-stage">
@@ -570,8 +743,41 @@ export const WorkbenchWorkspace = ({
                 </div>
 
                 <div className="ue-tool-form">
+                  <div className="ue-workbench-presets-bar">
+                    <span className="ue-workbench-presets-label">{t("workbenchQuickPresets")}</span>
+                    <div className="ue-workbench-presets-row">
+                      <button
+                        type="button"
+                        className={`ue-preset-chip ${mode === "pure" && enableCustomFormat && customFormatString === "@{name}" ? "is-active" : ""}`}
+                        onClick={() => applyGeneratorPreset("anima")}
+                      >
+                        {t("workbenchPresetAnima")}
+                      </button>
+                      <button
+                        type="button"
+                        className={`ue-preset-chip ${mode === "standard" && !enableCustomFormat ? "is-active" : ""}`}
+                        onClick={() => applyGeneratorPreset("comfy")}
+                      >
+                        {t("workbenchPresetComfy")}
+                      </button>
+                      <button
+                        type="button"
+                        className={`ue-preset-chip ${mode === "nai" && !enableCustomFormat ? "is-active" : ""}`}
+                        onClick={() => applyGeneratorPreset("nai")}
+                      >
+                        {t("workbenchPresetNai")}
+                      </button>
+                      <button
+                        type="button"
+                        className={`ue-preset-chip ${mode === "pure" && !enableCustomFormat ? "is-active" : ""}`}
+                        onClick={() => applyGeneratorPreset("pure")}
+                      >
+                        {t("workbenchPresetPure")}
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="ue-tool-subsection">
-                    <span>01</span>
                     <strong>{t("workbenchRecipeSection")}</strong>
                   </div>
                   <div className="ue-tool-grid ue-tool-grid--wide ue-tool-grid--recipe">
@@ -611,97 +817,96 @@ export const WorkbenchWorkspace = ({
                       {mode === "standard" ? ` · ${t("workbenchWeightMin")}/${t("workbenchWeightMax")}: ${standardWeightMin}–${standardWeightMax}` : mode === "nai" ? ` · ${t("workbenchWeightMin")}/${t("workbenchWeightMax")}: ${naiWeightMin}–${naiWeightMax}` : mode === "creative" ? ` · ${t("workbenchBracketStyle")}: ${creativeBracketStyle} · ${t("workbenchNestLevels")}: ${creativeNestLevels}` : ""}
                       {enableCustomFormat ? ` · ${t("workbenchCustomFormat")}: ${t("commonEnabled")}` : ""}</span></summary>
                     <div className="ue-generator-options-body">
-                  <div className="ue-tool-grid ue-tool-grid--wide">
-                    <label>
-                      <span>{t("workbenchPostFilter")}</span>
-                      <select value={postCountFilterMode} onChange={(event) => setPostCountFilterMode(event.target.value as FilterMode)}>
-                        <option value="none">{t("workbenchFilterNone")}</option>
-                        <option value="gt">{t("workbenchFilterGreater")}</option>
-                        <option value="lt">{t("workbenchFilterLess")}</option>
-                      </select>
-                    </label>
-                    <label>
-                      <span>{t("workbenchPostThreshold")}</span>
-                      <input
-                        type="number"
-                        min={0}
-                        value={postCountThreshold}
-                        onChange={(event) => setPostCountThreshold(Number(event.target.value) || 0)}
-                      />
-                    </label>
-                    <label className="ue-toggle-field">
-                      <span>{t("workbenchCustomFormat")}</span>
-                      <button
-                        className={`ue-chip-toggle ue-chip-toggle--icon ${enableCustomFormat ? "active" : ""}`}
-                        onClick={() => setEnableCustomFormat((current) => !current)}
-                        type="button"
-                        aria-label={t("workbenchCustomFormat")}
-                        title={enableCustomFormat ? t("commonEnabled") : t("commonDisabled")}
-                      >
-                        {enableCustomFormat ? <ToggleRight size={15} /> : <ToggleLeft size={15} />}
-                      </button>
-                    </label>
-                  </div>
+                      <div className="ue-tool-grid ue-tool-grid--wide">
+                        <label>
+                          <span>{t("workbenchPostFilter")}</span>
+                          <select value={postCountFilterMode} onChange={(event) => setPostCountFilterMode(event.target.value as FilterMode)}>
+                            <option value="none">{t("workbenchFilterNone")}</option>
+                            <option value="gt">{t("workbenchFilterGreater")}</option>
+                            <option value="lt">{t("workbenchFilterLess")}</option>
+                          </select>
+                        </label>
+                        <label>
+                          <span>{t("workbenchPostThreshold")}</span>
+                          <input
+                            type="number"
+                            min={0}
+                            value={postCountThreshold}
+                            onChange={(event) => setPostCountThreshold(Number(event.target.value) || 0)}
+                          />
+                        </label>
+                        <label className="ue-toggle-field">
+                          <span>{t("workbenchCustomFormat")}</span>
+                          <button
+                            className={`ue-chip-toggle ue-chip-toggle--icon ${enableCustomFormat ? "active" : ""}`}
+                            onClick={() => setEnableCustomFormat((current) => !current)}
+                            type="button"
+                            aria-label={t("workbenchCustomFormat")}
+                            title={enableCustomFormat ? t("commonEnabled") : t("commonDisabled")}
+                          >
+                            {enableCustomFormat ? <ToggleRight size={15} /> : <ToggleLeft size={15} />}
+                          </button>
+                        </label>
+                      </div>
 
-                  {mode === "standard" ? (
-                    <div className="ue-tool-grid ue-tool-grid--wide">
-                      <label>
-                        <span>{t("workbenchWeightMin")}</span>
-                        <input type="number" min={0} max={2} step={0.1} value={standardWeightMin} onChange={(event) => setStandardWeightMin(Number(event.target.value) || 0)} />
-                      </label>
-                      <label>
-                        <span>{t("workbenchWeightMax")}</span>
-                        <input type="number" min={0} max={2} step={0.1} value={standardWeightMax} onChange={(event) => setStandardWeightMax(Number(event.target.value) || 0)} />
-                      </label>
-                    </div>
-                  ) : null}
+                      {mode === "standard" ? (
+                        <div className="ue-tool-grid ue-tool-grid--wide">
+                          <label>
+                            <span>{t("workbenchWeightMin")}</span>
+                            <input type="number" min={0} max={2} step={0.1} value={standardWeightMin} onChange={(event) => setStandardWeightMin(Number(event.target.value) || 0)} />
+                          </label>
+                          <label>
+                            <span>{t("workbenchWeightMax")}</span>
+                            <input type="number" min={0} max={2} step={0.1} value={standardWeightMax} onChange={(event) => setStandardWeightMax(Number(event.target.value) || 0)} />
+                          </label>
+                        </div>
+                      ) : null}
 
-                  {mode === "nai" ? (
-                    <div className="ue-tool-grid ue-tool-grid--wide">
-                      <label>
-                        <span>{t("workbenchWeightMin")}</span>
-                        <input type="number" min={0} max={2} step={0.1} value={naiWeightMin} onChange={(event) => setNaiWeightMin(Number(event.target.value) || 0)} />
-                      </label>
-                      <label>
-                        <span>{t("workbenchWeightMax")}</span>
-                        <input type="number" min={0} max={2} step={0.1} value={naiWeightMax} onChange={(event) => setNaiWeightMax(Number(event.target.value) || 0)} />
-                      </label>
-                    </div>
-                  ) : null}
+                      {mode === "nai" ? (
+                        <div className="ue-tool-grid ue-tool-grid--wide">
+                          <label>
+                            <span>{t("workbenchWeightMin")}</span>
+                            <input type="number" min={0} max={2} step={0.1} value={naiWeightMin} onChange={(event) => setNaiWeightMin(Number(event.target.value) || 0)} />
+                          </label>
+                          <label>
+                            <span>{t("workbenchWeightMax")}</span>
+                            <input type="number" min={0} max={2} step={0.1} value={naiWeightMax} onChange={(event) => setNaiWeightMax(Number(event.target.value) || 0)} />
+                          </label>
+                        </div>
+                      ) : null}
 
-                  {mode === "creative" ? (
-                    <div className="ue-tool-grid ue-tool-grid--wide">
-                      <label>
-                        <span>{t("workbenchBracketStyle")}</span>
-                        <select value={creativeBracketStyle} onChange={(event) => setCreativeBracketStyle(event.target.value as BracketStyle)}>
-                          <option value="paren">( )</option>
-                          <option value="curly">{"{ }"}</option>
-                          <option value="square">[ ]</option>
-                        </select>
-                      </label>
-                      <label>
-                        <span>{t("workbenchNestLevels")}</span>
-                        <input type="number" min={0} max={5} value={creativeNestLevels} onChange={(event) => setCreativeNestLevels(Number(event.target.value) || 0)} />
-                      </label>
-                    </div>
-                  ) : null}
+                      {mode === "creative" ? (
+                        <div className="ue-tool-grid ue-tool-grid--wide">
+                          <label>
+                            <span>{t("workbenchBracketStyle")}</span>
+                            <select value={creativeBracketStyle} onChange={(event) => setCreativeBracketStyle(event.target.value as BracketStyle)}>
+                              <option value="paren">( )</option>
+                              <option value="curly">{"{ }"}</option>
+                              <option value="square">[ ]</option>
+                            </select>
+                          </label>
+                          <label>
+                            <span>{t("workbenchNestLevels")}</span>
+                            <input type="number" min={0} max={5} value={creativeNestLevels} onChange={(event) => setCreativeNestLevels(Number(event.target.value) || 0)} />
+                          </label>
+                        </div>
+                      ) : null}
 
-                  {enableCustomFormat ? (
-                    <label>
-                      <span>{t("workbenchFormatString")}</span>
-                      <input value={customFormatString} onChange={(event) => setCustomFormatString(event.target.value)} />
-                    </label>
-                  ) : null}
-
+                      {enableCustomFormat ? (
+                        <label>
+                          <span>{t("workbenchFormatString")}</span>
+                          <input value={customFormatString} onChange={(event) => setCustomFormatString(event.target.value)} />
+                        </label>
+                      ) : null}
                     </div>
                   </details>
 
                   <div className="ue-tool-subsection">
-                    <span>02</span>
                     <strong>{t("workbenchOutputSection")}</strong>
                   </div>
                   <div className="ue-tool-actions">
                     <button
+                      type="button"
                       className="ue-icon-action ue-icon-action--filled"
                       onClick={() => void handleGenerate()}
                       aria-label={t("artistGenerate")}
@@ -710,6 +915,7 @@ export const WorkbenchWorkspace = ({
                       <Wand2 size={15} /><span>{t("artistGenerate")}</span>
                     </button>
                     <button
+                      type="button"
                       className="ue-icon-action"
                       onClick={() => void handleCopy()}
                       disabled={!finalResult}
@@ -729,61 +935,78 @@ export const WorkbenchWorkspace = ({
                     />
                   </label>
 
+                  <div className="ue-workbench-recipe-savebar">
+                    <input
+                      value={recipeNameInput}
+                      onChange={(event) => setRecipeNameInput(event.target.value)}
+                      placeholder={t("workbenchRecipeNamePlaceholder")}
+                    />
+                    <button
+                      type="button"
+                      className="ue-secondary-action"
+                      disabled={!finalResult.trim() && !formattedOutput.trim()}
+                      onClick={handleSaveRecipe}
+                    >
+                      <Bookmark size={14} />
+                      <span>{t("workbenchRecipeSave")}</span>
+                    </button>
+                  </div>
+
                   <details className="ue-qol-disclosure"><summary>{t("qolFormatDetails")} · {t("workbenchFormatTool")}: {t(formatToolMode === "anima" ? "workbenchFormatToolAnima" : "workbenchFormatToolCustom")} · {t("workbenchCustomFormat")}: {t(enableCustomFormat ? "commonEnabled" : "commonDisabled")}</summary>
-
-                  <div className="ue-tool-subsection">
-                    <span>03</span>
-                    <strong>{t("workbenchFormatSection")}</strong>
-                  </div>
-                  <div className="ue-tool-grid ue-tool-grid--wide">
-                    <label>
-                      <span>{t("workbenchFormatTool")}</span>
-                      <select value={formatToolMode} onChange={(event) => setFormatToolMode(event.target.value as FormatToolMode)}>
-                        <option value="anima">{t("workbenchFormatToolAnima")}</option>
-                        <option value="custom">{t("workbenchFormatToolCustom")}</option>
-                      </select>
-                    </label>
-                    {formatToolMode === "custom" ? (
-                      <label>
-                        <span>{t("workbenchFormatToolTemplate")}</span>
-                        <input value={customFormatToolString} onChange={(event) => setCustomFormatToolString(event.target.value)} />
-                      </label>
-                    ) : (
-                      <div className="ue-tool-helper ue-tool-helper--inline">{t("workbenchFormatToolAnimaHint")}</div>
-                    )}
-                  </div>
-
-                  <div className="ue-tool-actions">
-                    <button
-                      className="ue-icon-action ue-icon-action--accent"
-                      onClick={applyFormatTool}
-                      disabled={!finalResult}
-                      aria-label={t("workbenchFormatToolApply")}
-                      title={t("workbenchFormatToolApply")}
-                    >
-                      <Sparkles size={14} />
-                    </button>
-                    <button
-                      className="ue-icon-action"
-                      onClick={() => void handleCopy(formattedOutput)}
-                      disabled={!formattedOutput}
-                      aria-label={t("artistCopyResult")}
-                      title={t("artistCopyResult")}
-                    >
-                      <Copy size={14} /><span>{t("artistCopyResult")}</span>
-                    </button>
-                  </div>
-
-                  <label>
-                    <span>{t("workbenchFormatToolResult")}</span>
-                    <textarea className="ue-tool-result" value={formattedOutput} readOnly />
-                  </label>
-                  {formattedOutput ? (
-                    <div className="ue-workbench-result-meta">
-                      <Sparkles size={13} />
-                      <span>{t("workbenchFormattedTokens", { count: formattedTokenCount })}</span>
+                    <div className="ue-tool-subsection">
+                      <strong>{t("workbenchFormatSection")}</strong>
                     </div>
-                  ) : null}
+                    <div className="ue-tool-grid ue-tool-grid--wide">
+                      <label>
+                        <span>{t("workbenchFormatTool")}</span>
+                        <select value={formatToolMode} onChange={(event) => setFormatToolMode(event.target.value as FormatToolMode)}>
+                          <option value="anima">{t("workbenchFormatToolAnima")}</option>
+                          <option value="custom">{t("workbenchFormatToolCustom")}</option>
+                        </select>
+                      </label>
+                      {formatToolMode === "custom" ? (
+                        <label>
+                          <span>{t("workbenchFormatToolTemplate")}</span>
+                          <input value={customFormatToolString} onChange={(event) => setCustomFormatToolString(event.target.value)} />
+                        </label>
+                      ) : (
+                        <div className="ue-tool-helper ue-tool-helper--inline">{t("workbenchFormatToolAnimaHint")}</div>
+                      )}
+                    </div>
+
+                    <div className="ue-tool-actions">
+                      <button
+                        type="button"
+                        className="ue-icon-action ue-icon-action--accent"
+                        onClick={applyFormatTool}
+                        disabled={!finalResult}
+                        aria-label={t("workbenchFormatToolApply")}
+                        title={t("workbenchFormatToolApply")}
+                      >
+                        <Sparkles size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="ue-icon-action"
+                        onClick={() => void handleCopy(formattedOutput)}
+                        disabled={!formattedOutput}
+                        aria-label={t("artistCopyResult")}
+                        title={t("artistCopyResult")}
+                      >
+                        <Copy size={14} /><span>{t("artistCopyResult")}</span>
+                      </button>
+                    </div>
+
+                    <label>
+                      <span>{t("workbenchFormatToolResult")}</span>
+                      <textarea className="ue-tool-result" value={formattedOutput} readOnly />
+                    </label>
+                    {formattedOutput ? (
+                      <div className="ue-workbench-result-meta">
+                        <Sparkles size={13} />
+                        <span>{t("workbenchFormattedTokens", { count: formattedTokenCount })}</span>
+                      </div>
+                    ) : null}
                   </details>
                 </div>
               </article>
@@ -805,6 +1028,7 @@ export const WorkbenchWorkspace = ({
                         <div key={`${name}-${index}`} className="ue-generated-chip">
                           <span>{name}</span>
                           <button
+                            type="button"
                             className="ue-chip-remove"
                             onClick={() => setPreselectedNames((current) => current.filter((_, currentIndex) => currentIndex !== index))}
                             aria-label={t("commonDelete")}
@@ -818,6 +1042,62 @@ export const WorkbenchWorkspace = ({
                       <p className="ue-tool-helper">{t("workbenchPreselectedEmpty")}</p>
                     )}
                   </div>
+                </article>
+
+                <article className="ue-tool-panel ue-tool-panel--summary">
+                  <div className="ue-tool-panel-head ue-tool-panel-head--split">
+                    <div>
+                      <div className="ue-section-kicker">
+                        <Bookmark size={14} />
+                        <span>{t("workbenchRecipesTitle")}</span>
+                      </div>
+                    </div>
+                    <span className="ue-workbench-count-pill">{savedRecipes.length}</span>
+                  </div>
+                  {savedRecipes.length ? (
+                    <div className="ue-workbench-recipe-list">
+                      {savedRecipes.map((recipe) => (
+                        <div key={recipe.id} className="ue-workbench-recipe-row">
+                          <div className="ue-workbench-recipe-copy">
+                            <strong>{recipe.name}</strong>
+                            <code title={recipe.prompt}>{recipe.prompt}</code>
+                          </div>
+                          <div className="ue-workbench-recipe-actions">
+                            <button
+                              type="button"
+                              className="ue-secondary-action ue-workbench-recipe-btn"
+                              onClick={() => {
+                                setFinalResult(recipe.prompt);
+                                if (recipe.artists.length) setPreselectedNames(recipe.artists);
+                              }}
+                            >
+                              {t("workbenchRecipeLoad")}
+                            </button>
+                            <button
+                              type="button"
+                              className="ue-icon-action ue-icon-action--tiny"
+                              aria-label={t("artistCopyResult")}
+                              title={t("artistCopyResult")}
+                              onClick={() => void handleCopy(recipe.prompt)}
+                            >
+                              <Copy size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              className="ue-icon-action ue-icon-action--tiny"
+                              aria-label={t("commonDelete")}
+                              title={t("commonDelete")}
+                              onClick={() => setSavedRecipes((current) => current.filter((item) => item.id !== recipe.id))}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="ue-tool-helper">{t("workbenchRecipeEmpty")}</p>
+                  )}
                 </article>
 
                 <article className="ue-tool-panel ue-tool-panel--source">
@@ -857,6 +1137,7 @@ export const WorkbenchWorkspace = ({
                         <div className="ue-preview-row-side">
                           <span>{candidate.post_count ?? 0}</span>
                           <button
+                            type="button"
                             className="ue-icon-action ue-icon-action--tiny"
                             onClick={() => {
                               if (!preselectedNames.includes(candidate.name)) {
@@ -876,6 +1157,104 @@ export const WorkbenchWorkspace = ({
                 </article>
               </div>
             </div>
+          ) : activeTool === "prompt_tools" ? (
+            <div className="ue-prompt-studio">
+              <article className="ue-tool-panel">
+                <div className="ue-tool-panel-head ue-tool-panel-head--split">
+                  <div>
+                    <div className="ue-section-kicker">
+                      <Sparkles size={14} />
+                      <span>{t("toolPromptTools")}</span>
+                    </div>
+                    <p>{t("toolPromptToolsDesc")}</p>
+                  </div>
+                  <span className="ue-workbench-count-pill">{promptInputTagCount}</span>
+                </div>
+
+                <div className="ue-tool-form">
+                  <label>
+                    <span>{t("workbenchPromptInput")}</span>
+                    <textarea
+                      className="ue-tool-result ue-prompt-studio-textarea"
+                      value={promptInput}
+                      onChange={(event) => setPromptInput(event.target.value)}
+                      placeholder={t("workbenchPromptPlaceholder")}
+                    />
+                  </label>
+
+                  <div className="ue-tool-actions">
+                    <button type="button" className="ue-icon-action ue-icon-action--filled" disabled={!promptInput.trim()} onClick={handleCleanPrompt}>
+                      <Sparkles size={14} /><span>{t("workbenchPromptDedupe")}</span>
+                    </button>
+                    <button type="button" className="ue-secondary-action" disabled={!promptInput.trim()} onClick={() => handleConvertWeights("comfy")}>
+                      {t("workbenchPromptToComfy")}
+                    </button>
+                    <button type="button" className="ue-secondary-action" disabled={!promptInput.trim()} onClick={() => handleConvertWeights("nai")}>
+                      {t("workbenchPromptToNai")}
+                    </button>
+                    <button type="button" className="ue-secondary-action" disabled={!promptInput.trim()} onClick={() => handleConvertWeights("plain")}>
+                      {t("workbenchPromptStripWeights")}
+                    </button>
+                    <button type="button" className="ue-secondary-action" disabled={!promptInput.trim()} onClick={() => handleConvertWeights("anima")}>
+                      {t("workbenchPromptToAnima")}
+                    </button>
+                  </div>
+
+                  {promptStatusNote ? <p className="ue-tool-helper">{promptStatusNote}</p> : null}
+
+                  <label>
+                    <span>{t("workbenchPromptOutput")}</span>
+                    <textarea
+                      className="ue-tool-result ue-prompt-studio-textarea"
+                      value={promptOutput}
+                      onChange={(event) => setPromptOutput(event.target.value)}
+                    />
+                  </label>
+
+                  <div className="ue-tool-actions">
+                    <button
+                      type="button"
+                      className="ue-icon-action"
+                      disabled={!promptOutput.trim()}
+                      onClick={() => void handleCopy(promptOutput)}
+                    >
+                      <Copy size={14} /><span>{t("artistCopyResult")}</span>
+                    </button>
+                  </div>
+                </div>
+              </article>
+
+              <article className="ue-tool-panel ue-tool-panel--summary">
+                <div className="ue-tool-panel-head ue-tool-panel-head--split">
+                  <div>
+                    <div className="ue-section-kicker">
+                      <Wand2 size={14} />
+                      <span>{t("workbenchPromptDetectedArtists", { count: detectedArtists.length })}</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="ue-secondary-action"
+                    disabled={detectedArtists.length === 0}
+                    onClick={handleSendArtistsToQueue}
+                  >
+                    <Plus size={14} /><span>{t("workbenchPromptSendArtists")}</span>
+                  </button>
+                </div>
+
+                <div className="ue-generated-list">
+                  {detectedArtists.length ? (
+                    detectedArtists.map((artist) => (
+                      <span key={artist} className="ue-generated-chip">
+                        <span>{artist}</span>
+                      </span>
+                    ))
+                  ) : (
+                    <p className="ue-tool-helper">{t("workbenchPreselectedEmpty")}</p>
+                  )}
+                </div>
+              </article>
+            </div>
           ) : (
             <div className="ue-inspiration-workspace">
               <article className="ue-tool-panel ue-inspiration-hero">
@@ -890,7 +1269,7 @@ export const WorkbenchWorkspace = ({
                 <div className="ue-inspiration-hero-metrics">
                   <div>
                     <Images size={15} />
-                    <strong>{inspirationSites.length}</strong>
+                    <strong>{allInspirationSites.length}</strong>
                     <span>{t("inspirationMetricSites")}</span>
                   </div>
                   <div>
@@ -934,40 +1313,81 @@ export const WorkbenchWorkspace = ({
                     <option value="ai">{t("inspirationType_ai")}</option>
                   </select>
                 </label>
+                <button
+                  type="button"
+                  className="ue-secondary-action"
+                  onClick={() => setShowAddSiteForm((current) => !current)}
+                >
+                  <Plus size={14} /><span>{t("inspirationAddSite")}</span>
+                </button>
               </div>
+
+              {showAddSiteForm ? (
+                <div className="ue-inspiration-add-form">
+                  <input
+                    value={customSiteName}
+                    onChange={(event) => setCustomSiteName(event.target.value)}
+                    placeholder={t("inspirationSiteNamePlaceholder")}
+                  />
+                  <input
+                    value={customSiteUrl}
+                    onChange={(event) => setCustomSiteUrl(event.target.value)}
+                    placeholder={t("inspirationSiteUrlPlaceholder")}
+                  />
+                  <button type="button" className="ue-icon-action ue-icon-action--filled" onClick={handleAddCustomSite}>
+                    {t("inspirationAddConfirm")}
+                  </button>
+                </div>
+              ) : null}
 
               <div className="ue-inspiration-layout">
                 <div className="ue-inspiration-list">
                   {filteredInspirationSites.map((site, index) => (
-                    <button
+                    <div
                       key={site.id}
                       className={`ue-inspiration-card ${selectedInspirationId === site.id ? "is-active" : ""}`}
-                      onClick={() => setSelectedInspirationId(site.id)}
                     >
-                      <span className="ue-inspiration-rank">{String(index + 1).padStart(2, "0")}</span>
-                      <div className="ue-inspiration-card-main">
-                        <div className="ue-inspiration-card-title">
-                          <strong>{site.title}</strong>
-                          <span>{t(`inspirationType_${site.type}`)}</span>
+                      <button
+                        type="button"
+                        className="ue-inspiration-card-trigger"
+                        onClick={() => setSelectedInspirationId(site.id)}
+                      >
+                        <span className="ue-inspiration-rank">{String(index + 1).padStart(2, "0")}</span>
+                        <div className="ue-inspiration-card-main">
+                          <div className="ue-inspiration-card-title">
+                            <strong>{site.title}</strong>
+                            <span>{site.isCustom ? t("inspirationCustomBadge") : t(`inspirationType_${site.type}`)}</span>
+                          </div>
+                          <p>{site.isCustom ? site.url : t(site.descriptionKey)}</p>
+                          <div className="ue-inspiration-score-row">
+                            <span>{t("inspirationRecommendation")}</span>
+                            <i>
+                              <b style={{ width: `${site.recommendation}%` }} />
+                            </i>
+                            <em>{site.recommendation}</em>
+                          </div>
+                          <div className="ue-inspiration-score-row">
+                            <span>{t("inspirationFrequency")}</span>
+                            <i>
+                              <b style={{ width: `${site.frequency}%` }} />
+                            </i>
+                            <em>{site.frequency}</em>
+                          </div>
                         </div>
-                        <p>{t(site.descriptionKey)}</p>
-                        <div className="ue-inspiration-score-row">
-                          <span>{t("inspirationRecommendation")}</span>
-                          <i>
-                            <b style={{ width: `${site.recommendation}%` }} />
-                          </i>
-                          <em>{site.recommendation}</em>
-                        </div>
-                        <div className="ue-inspiration-score-row">
-                          <span>{t("inspirationFrequency")}</span>
-                          <i>
-                            <b style={{ width: `${site.frequency}%` }} />
-                          </i>
-                          <em>{site.frequency}</em>
-                        </div>
-                      </div>
-                      <ArrowUpRight size={15} />
-                    </button>
+                        <ArrowUpRight size={15} />
+                      </button>
+                      {site.isCustom ? (
+                        <button
+                          type="button"
+                          className="ue-icon-action ue-icon-action--tiny ue-inspiration-remove-btn"
+                          aria-label={t("inspirationRemoveSite")}
+                          title={t("inspirationRemoveSite")}
+                          onClick={() => setCustomSites((current) => current.filter((item) => item.id !== site.id))}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      ) : null}
+                    </div>
                   ))}
                 </div>
 
@@ -988,7 +1408,7 @@ export const WorkbenchWorkspace = ({
                       <ExternalLink size={14} />
                     </a>
                   </div>
-                  <p>{t(selectedInspiration.descriptionKey)}</p>
+                  <p>{selectedInspiration.isCustom ? selectedInspiration.url : t(selectedInspiration.descriptionKey)}</p>
                   <div className="ue-inspiration-detail-tags">
                     <span>
                       <BookmarkPlus size={13} />

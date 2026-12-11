@@ -1,6 +1,9 @@
+import { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   Boxes,
   Check,
+  CheckCircle2,
   Copy,
   Cpu,
   ExternalLink,
@@ -8,14 +11,29 @@ import {
   Layers,
   Palette,
   Save,
+  Search,
   Send,
   Sliders,
   Sparkles,
 } from "lucide-react";
 import { useI18n } from "../../../i18n/I18nProvider";
-import type { ImageMetadata, ImageRecord, VariantGroup } from "../../../types/universal-gallery";
+import type { ImageMetadata, ImageRecipeLora, ImageRecipeLoraManagerItem, ImageRecord, VariantGroup } from "../../../types/universal-gallery";
 import { getPositivePromptText } from "../../../utils/metadata";
 import type { DetailDraft, DetailDraftField } from "./detailHelpers";
+
+interface EditableLoraEntry {
+  key: string;
+  source: ImageRecipeLora;
+  checked: boolean;
+  strengthModel: string;
+  strengthClip: string;
+}
+
+const formatLoraStrength = (value: number | string | null | undefined, fallback = "1"): string => {
+  if (value === null || value === undefined || value === "") return fallback;
+  const num = Number(value);
+  return Number.isFinite(num) ? String(num) : String(value);
+};
 
 interface DetailInspectorSidebarProps {
   image: ImageRecord;
@@ -43,7 +61,9 @@ interface DetailInspectorSidebarProps {
   onCopyFullRecipe: () => Promise<void>;
   onCopySeed: (seedVal: number | string) => Promise<void>;
   onOpenWorkflow: (image: ImageRecord) => Promise<void>;
-  onApplyLoraStack: (image: ImageRecord) => Promise<void>;
+  onApplyLoraStack: (image: ImageRecord, selectedLoras?: ImageRecipeLoraManagerItem[]) => Promise<void>;
+  onSearchByColor?: (hex: string) => void;
+  onFindSimilar?: (image: ImageRecord) => void;
 }
 
 export function DetailInspectorSidebar({
@@ -73,9 +93,61 @@ export function DetailInspectorSidebar({
   onCopySeed,
   onOpenWorkflow,
   onApplyLoraStack,
+  onSearchByColor,
+  onFindSimilar,
 }: DetailInspectorSidebarProps) {
   const { t } = useI18n();
   const { title: draftTitle, category: draftCategory, notes: draftNotes, filename: draftFilename } = draft;
+
+  const recipeLoras = useMemo(() => metadata?.recipe?.loras ?? [], [metadata?.recipe?.loras]);
+  const [loraEntries, setLoraEntries] = useState<EditableLoraEntry[]>([]);
+
+  useEffect(() => {
+    setLoraEntries(
+      recipeLoras.map((lora, idx) => {
+        const modelStr = formatLoraStrength(lora.strength_model, "1");
+        const clipStr = formatLoraStrength(lora.strength_clip, modelStr);
+        return {
+          key: `${lora.name}-${idx}`,
+          source: lora,
+          checked: true,
+          strengthModel: modelStr,
+          strengthClip: clipStr,
+        };
+      }),
+    );
+  }, [image.relative_path, recipeLoras]);
+
+  const selectedLoraItems = useMemo<ImageRecipeLoraManagerItem[]>(
+    () =>
+      loraEntries
+        .filter((entry) => entry.checked)
+        .map((entry) => {
+          const parsedModel = Number(entry.strengthModel);
+          const parsedClip = Number(entry.strengthClip);
+          const modelVal = Number.isFinite(parsedModel) ? parsedModel : entry.source.strength_model ?? 1;
+          const clipVal = Number.isFinite(parsedClip) ? parsedClip : modelVal;
+          return {
+            name: entry.source.name,
+            strength_model: modelVal,
+            strength_clip: clipVal,
+            enabled: true,
+            local_status: entry.source.local_status,
+            local_path: entry.source.local_path,
+            local_name: entry.source.local_name,
+          };
+        }),
+    [loraEntries],
+  );
+
+  const paletteSwatches = useMemo(() => {
+    const raw = Array.isArray(image.palette) ? image.palette : [];
+    const list = raw.filter((item): item is string => typeof item === "string" && /^#[0-9a-f]{6}$/i.test(item.trim()));
+    if (!list.length && image.dominant_color && /^#[0-9a-f]{6}$/i.test(image.dominant_color.trim())) {
+      return [image.dominant_color.trim().toLowerCase()];
+    }
+    return list.slice(0, 5);
+  }, [image.dominant_color, image.palette]);
 
   return (
     <aside className={`ue-lightbox-inspector ${showInspector ? "is-open" : ""}`} inert={!showInspector} aria-hidden={!showInspector}>
@@ -84,16 +156,28 @@ export function DetailInspectorSidebar({
           <h3>{draftFilename || image.filename}</h3>
           <p>{detailStats.join(" · ")}</p>
         </div>
-        <a
-          href={image.url}
-          target="_blank"
-          rel="noreferrer"
-          className="ue-detail-link ue-detail-link--icon"
-          aria-label={t("modalOpenFull")}
-          title={t("modalOpenFull")}
-        >
-          <ExternalLink size={14} />
-        </a>
+        <div className="ue-detail-head-actions">
+          <a
+            href={image.url}
+            target="_blank"
+            rel="noreferrer"
+            className="ue-detail-link ue-detail-link--icon"
+            aria-label={t("modalOpenFull")}
+            title={t("modalOpenFull")}
+          >
+            <ExternalLink size={14} />
+          </a>
+          {onFindSimilar ? (
+            <button
+              type="button"
+              className="ue-detail-link ue-detail-find-similar-btn"
+              onClick={() => onFindSimilar(image)}
+            >
+              <Search size={14} />
+              <span>{t("imageSearchFindSimilar")}</span>
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <section className="ue-detail-section">
@@ -207,41 +291,148 @@ export function DetailInspectorSidebar({
             </div>
           ) : null}
 
-          {(metadata?.recipe?.checkpoint || (metadata?.recipe?.loras && metadata.recipe.loras.length > 0)) ? (
+          {(metadata?.recipe?.checkpoint || loraEntries.length > 0) ? (
             <div className="ue-recipe-card">
               <div className="ue-recipe-card-head">
                 <div className="ue-recipe-card-title">
                   <Cpu size={14} />
                   <span>{t("recipeCheckpoint")} & {t("recipeLoras")}</span>
                 </div>
+                {loraEntries.length > 0 ? (
+                  <button
+                    className="ue-recipe-copy-btn ue-recipe-apply-inline-btn"
+                    type="button"
+                    disabled={selectedLoraItems.length === 0}
+                    onClick={() => void onApplyLoraStack(image, selectedLoraItems)}
+                    title={selectedLoraItems.length ? t("loraApplySelected", { count: selectedLoraItems.length }) : t("loraSelectNoneHint")}
+                  >
+                    <Layers size={12} />
+                    <span>{t("loraApplySelected", { count: selectedLoraItems.length })}</span>
+                  </button>
+                ) : null}
               </div>
-              {metadata.recipe?.checkpoint ? (
+              {metadata?.recipe?.checkpoint ? (
                 <div className="ue-recipe-model-badge" title={metadata.recipe.checkpoint}>
                   <Boxes size={13} />
                   <span>{metadata.recipe.checkpoint}</span>
                 </div>
               ) : null}
-              {metadata.recipe?.loras && metadata.recipe.loras.length > 0 ? (
+              {loraEntries.length > 0 ? (
                 <div className="ue-recipe-lora-list">
-                  {metadata.recipe.loras.map((lora, idx) => (
-                    <div key={`${lora.name}-${idx}`} className="ue-recipe-lora-chip">
-                      <span className="ue-recipe-lora-name" title={lora.name}>
-                        {lora.name}
-                      </span>
-                      <div className="ue-recipe-lora-weights">
-                        <span className="ue-recipe-lora-weight-tag" title={t("loraModelWeight")}>
-                          M:{lora.strength_model}
-                        </span>
-                        {lora.strength_clip !== lora.strength_model ? (
-                          <span className="ue-recipe-lora-weight-tag" title={t("loraClipWeight")}>
-                            C:{lora.strength_clip}
+                  {loraEntries.map((entry, idx) => {
+                    const status = entry.source.local_status;
+                    const hasDistinctClip = entry.strengthClip !== entry.strengthModel;
+                    return (
+                      <div key={entry.key} className={`ue-recipe-lora-chip ${entry.checked ? "is-checked" : "is-unchecked"}`}>
+                        <button
+                          type="button"
+                          className={`ue-lora-check-btn ${entry.checked ? "active" : ""}`}
+                          aria-pressed={entry.checked}
+                          aria-label={entry.source.name}
+                          onClick={() => {
+                            setLoraEntries((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, checked: !item.checked } : item)),
+                            );
+                          }}
+                        >
+                          {entry.checked ? <Check size={11} strokeWidth={2.75} /> : null}
+                        </button>
+                        <div className="ue-recipe-lora-main">
+                          <span
+                            className="ue-recipe-lora-name"
+                            title={entry.source.local_path ? `${entry.source.name} -> ${entry.source.local_path}` : entry.source.name}
+                          >
+                            {entry.source.name}
                           </span>
-                        ) : null}
+                          {status === "installed" ? (
+                            <span className="ue-lora-local-status is-installed" title={entry.source.local_path || ""}>
+                              <CheckCircle2 size={11} />
+                              <span>{t("loraStatusInstalled")}</span>
+                            </span>
+                          ) : status === "missing" ? (
+                            <span className="ue-lora-local-status is-missing">
+                              <AlertTriangle size={11} />
+                              <span>{t("loraStatusMissing")}</span>
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="ue-recipe-lora-weights">
+                          <label className="ue-lora-weight-input" title={t("loraModelWeight")}>
+                            <span>M</span>
+                            <input
+                              type="number"
+                              step={0.05}
+                              min={-3}
+                              max={4}
+                              aria-label={`${entry.source.name} ${t("loraModelWeightShort")}`}
+                              value={entry.strengthModel}
+                              onChange={(event) => {
+                                const val = event.target.value;
+                                setLoraEntries((prev) =>
+                                  prev.map((item, i) => {
+                                    if (i !== idx) return item;
+                                    const keepSynced = item.strengthClip === item.strengthModel;
+                                    return {
+                                      ...item,
+                                      strengthModel: val,
+                                      strengthClip: keepSynced ? val : item.strengthClip,
+                                    };
+                                  }),
+                                );
+                              }}
+                            />
+                          </label>
+                          {hasDistinctClip ? (
+                            <label className="ue-lora-weight-input" title={t("loraClipWeight")}>
+                              <span>C</span>
+                              <input
+                                type="number"
+                                step={0.05}
+                                min={-3}
+                                max={4}
+                                aria-label={`${entry.source.name} ${t("loraClipWeightShort")}`}
+                                value={entry.strengthClip}
+                                onChange={(event) => {
+                                  const val = event.target.value;
+                                  setLoraEntries((prev) =>
+                                    prev.map((item, i) => (i === idx ? { ...item, strengthClip: val } : item)),
+                                  );
+                                }}
+                              />
+                            </label>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : null}
+            </div>
+          ) : null}
+
+          {paletteSwatches.length > 0 ? (
+            <div className="ue-recipe-card ue-detail-palette-card">
+              <div className="ue-recipe-card-head">
+                <div className="ue-recipe-card-title">
+                  <Palette size={14} />
+                  <span>{t("detailColorPalette")}</span>
+                </div>
+              </div>
+              <div className="ue-detail-palette-strip">
+                {paletteSwatches.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    className="ue-detail-swatch-btn"
+                    title={`${hex} · ${t("gallerySearchByColor")}`}
+                    aria-label={`${t("gallerySearchByColor")} ${hex}`}
+                    onClick={() => onSearchByColor?.(hex)}
+                  >
+                    <span className="ue-detail-swatch-dot" style={{ background: hex }} />
+                    <code>{hex}</code>
+                  </button>
+                ))}
+              </div>
             </div>
           ) : null}
 
@@ -337,11 +528,12 @@ export function DetailInspectorSidebar({
                   </button>
                 ) : null}
 
-                {metadata.recipe.loras && metadata.recipe.loras.length > 0 ? (
+                {loraEntries.length > 0 ? (
                   <button
                     className="ue-secondary-btn"
                     type="button"
-                    onClick={() => void onApplyLoraStack(image)}
+                    disabled={selectedLoraItems.length === 0}
+                    onClick={() => void onApplyLoraStack(image, selectedLoraItems)}
                   >
                     <Layers size={13} />
                     <span>{t("recipeApplyLoraStack")}</span>

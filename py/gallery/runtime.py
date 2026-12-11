@@ -75,6 +75,7 @@ class GalleryRuntime:
                 self.jobs = JobScheduler(self.require_catalog(), self.scan_executor, self.analysis_executor, {
                     "refresh_index": ("scan", self._refresh),
                     "fingerprint_assets": ("analysis", self._fingerprints),
+                    "semantic_index": ("analysis", self._semantic_index),
                     "colors": ("analysis", lambda ctx, payload: self._derive(ctx, "colors")),
                     "dimensions": ("analysis", lambda ctx, payload: self._derive(ctx, "dimensions")),
                 })
@@ -158,6 +159,38 @@ class GalleryRuntime:
                 built = self.env._index_meta_get(db, "built_at")
         return self.get_jobs().enqueue("fingerprint_assets", {**options, "_index_version": built,
             "_generation": self.require_catalog().generation()}, version=self.env.FINGERPRINT_VERSION)
+
+    def _semantic_index(self, context, payload):
+        if not self.env.IMAGE_INDEX_CACHE.get("built_at"):
+            job = self.get_jobs().enqueue("refresh_index", {"force": False, "subfolder": ""})
+            future = self.get_jobs().future(job["id"])
+            while not future.done():
+                context.checkpoint()
+                try:
+                    future.result(.2)
+                except TimeoutError:
+                    pass
+            future.result()
+        from .semantic_search import build_semantic_index
+        return build_semantic_index(self.env, context, model_id=str(payload.get("model_id") or ""))
+
+    def enqueue_semantic_index(self, options=None):
+        opts = dict(options or {})
+        built = ""
+        if os.path.exists(self.env.GALLERY_INDEX_DB_FILE):
+            with self.env._connect_gallery_index_db() as db:
+                built = self.env._index_meta_get(db, "built_at")
+        model_id = str(opts.get("model_id") or "")
+        return self.get_jobs().enqueue(
+            "semantic_index",
+            {
+                "whole_library": True,
+                "model_id": model_id,
+                "_index_version": built,
+                "_generation": self.require_catalog().generation(),
+            },
+            version=model_id or "default",
+        )
 
     def _derive(self, context, kind):
         env = self.env

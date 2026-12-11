@@ -1,5 +1,13 @@
 # ComfyUI Universal Extractor
 
+## 2.0.0 · Cupertino Craft v2.0、OKLab 感知色系、智能 LoRA、双引擎以图搜图与创作者工作台
+
+- **Cupertino Craft v2.0 苹果风设计与交互打磨**：正式落地设计系统规范（[docs/DESIGN.md](docs/DESIGN.md)），重构框选高亮与垃圾箱坐标算法，修复粘性侧栏搜索与目录行文字穿插。
+- **OKLab / OKLCH 感知色系与取色搜图**：引入中心主体高斯加权聚类（`color_engine.py`，`COLOR_INDEX_VERSION="4"`），筛选支持 `#rrggbb` 自由取色器，详情侧栏可点击图片主色块直查同色调作品。
+- **智能 LoRA 本地校验、微调与 `Power Lora Loader (rgthree)` 适配**：在详情页自动标识本地安装/缺失状态，支持按条勾选、行内调节模型/CLIP 权重，并将节点桥接同步拓展至 `rgthree` Power Lora Loader。
+- **双引擎以图搜图与图库直查**：`NumPy` 加速感知指纹并新增水平镜像 / 中心裁切召回，同时可选启用本地离线 CLIP Vision / SigLIP（`.safetensors` / `.onnx` / `transformers`）语义向量引擎；详情页新增「搜索相似图」。
+- **变体智能优选防误删 & 工作台三合一工具流**：变体整理支持 `智能优选（Pin > 高分辨率 > 大体积 > 最新）/ 高分辨率 / 最新` 策略并保护额外已 Pin 图片；工作台新增快速预设、风格配方收藏、提示词净化/权重互转与画师提取、自定义灵感书签。
+
 ## 1.9.2 · 工程架构重构、媒体缓存修正与稳定性加固
 
 - **媒体版本化缓存与垃圾箱真缩略图**：为图片/画板封面/重命名响应补充 `v=` 版本参数，规范 `/thumb` 与 `/image-file` 的条件缓存头；为 `/universal_gallery/api/trash/file?thumb=1` 补齐 WebP 缩略图缓存生成。
@@ -97,9 +105,9 @@ ComfyUI Universal Extractor 是一个 ComfyUI 自定义节点和图库工作台�
 - **图片索引**：SQLite 分页索引图片路径、大小、时间、状态、主色、色系占比和色板；内部使用 schema 版本、组合索引、FTS 搜索表和色系关系表优化大图库加载。
 - **轻量即时同步**：页面可见时先调用 freshness 指纹检查当前视图，只有检测到文件变化才触发增量索引和列表刷新，避免定时全量重扫。
 - **缩略图与预热**：使用 Pillow 生成 WebP 缩略图，并支持后台预热。
-- **变体整理 / 智能分组**：图库工具栏可进入变体整理视图，按重复图、近似图、同 Prompt、同 Workflow 和文件名序列聚合同一批 ComfyUI 输出；分组只提供建议整理和批量选择，删除/移动仍走安全确认。
-- **统一筛选面板**：分类、排序字段、升降序、日期范围、Pin 状态和色系筛选统一收纳在筛选入口中；面板采用固定头部、可滚动内容区和固定底部，色系筛选使用紧凑调色板布局。
-- **色系筛选**：支持红、橙、黄、绿、青、蓝、紫、粉、棕、黑、白、灰，以及暖色、冷色、低饱和分组；单个色系占比达到 25% 才会命中筛选。
+- **变体整理 / 智能分组**：图库工具栏可进入变体整理视图，按重复图、近似图、同 Prompt、同 Workflow 和文件名序列聚合同一批 ComfyUI 输出；详情栏提供 **智能优选（已 Pin > 高分辨率 > 大体积 > 最新）／最高分辨率／最新生成** 三种推荐保留策略并在一键选择冗余项时自动保护额外已 Pin 图片，分组类型支持数量徽标筛选。
+- **统一筛选面板**：分类、排序字段、升降序、日期范围、Pin 状态、色系筛选与自由取色器（`#rrggbb`）统一收纳在筛选入口中；面板采用固定头部、可滚动内容区和固定底部。
+- **OKLab / OKLCH 感知色系筛选**：支持红、橙、黄、绿、青、蓝、紫、粉、棕、黑、白、灰，以及暖色、冷色、低饱和分组和任意十六进制取色；采用主体中心高斯加权与感知色距排序，详情检视器内的主色块也支持点击直搜相近色图片。
 - **网格/列表模式**：图库、垃圾箱、词库子项目均支持两种常见排列方式；普通图库列表视图在宽屏下使用两列紧凑卡片，显示秒级时间和真实分辨率；垃圾箱网格使用自适应瀑布流，长文件名和原始路径会限制在卡片内部。移动端可选择舒适单列或紧凑双列；缺失图片尺寸时先预留稳定媒体高度，减少滚到瀑布流底部时的跳动。
 - **资源栏导航**：快捷入口固定在侧边栏顶部，输出图库和输入图库是独立 source 范围；目录区只显示当前入口对应的目录。目录支持搜索、树形/列表切换、置顶、默认按修改时间排序、名称排序备选和右键管理。
 - **选择交互**：默认关闭选择模式，单击图片打开详情；开启选择模式后支持左键拖选、滚动框选、Shift 连选、右键菜单和悬浮操作。
@@ -107,7 +115,7 @@ ComfyUI Universal Extractor 是一个 ComfyUI 自定义节点和图库工作台�
 - **右侧 Inspector**：普通图库页选中图片后，桌面端以贴屏覆盖层显示并为它预留宽度，瀑布流随可用空间重新排布；移动端以下方抽屉展示。
 - **图片详情页、双图对比与安全操作**：大屏采用常驻门户与内存解码缓存实现零闪烁切换，顶部展示当前文件名与分辨率；支持可选「双图左右对比」（同步缩放平移、左右交换、按文件名搜索/缩略图选图）、键盘导航、缩放与胶片条；标题、分类、备注、Pin、文件名的未保存草稿，在关闭、翻页或切换工作区前都会提示保存／放弃／取消。发送工作流前始终确认，进度和结果进入右下角状态中心；优先走同源 BroadcastChannel 并在 ComfyUI Desktop ↔ 外部浏览器场景自动回退到同源 WebSocket 中继，只向一个已刷新并可接收的现有 ComfyUI 页面发送，不会自动创建窗口。批量移动／删除按服务端实际结果反馈，失败时保留未完成的选择。
 - **Metadata 与提示词**：支持查看图片 Metadata，并可从右键菜单或详情入口一键复制正面提示词；`/api/metadata` 同时返回结构化 `recipe` 字段，完整解析标准图、子图、仅含 `workflow` 的 PNG、A1111 `parameters` 以及 `Lora Randomizer` 随机画风 LoRA、checkpoint、尺寸和采样参数。
-- **LoRA 堆应用**：图片包含 ComfyUI-Lora-Manager 配方时，右键菜单和详情页提供统一的 **追加到原堆／覆盖旧堆／取消**。递归兼容 ComfyUI 子图并严格过滤 `Prompt (LoraManager)` / `Save Image` 等非堆节点，只操作选中的一个兼容节点（没有选中时操作第一个）；追加保留已有条目并更新同名，覆盖只清除目标节点旧 LoRA。发送后目标节点全部 CLIP 子行默认折叠；只有确认上游仍保留独立 CLIP 权重（包括 0）时才报告成功，若上游版本会吞掉 0 则报错而非误报成功。折叠后手动改主权重，LoRA Manager 原生行为可能同步覆盖 CLIP，请先展开再单独编辑。桥接不会主动改写其他节点，但原插件自身可能联动连接的触发词节点。
+- **LoRA 堆应用与本地校验**：图片包含 LoRA 配方时，自动比对本地 `models/loras` 目录并标注安装/缺失状态与规范路径；详情页支持按条勾选启用与行内微调模型/CLIP 权重，并提供统一的 **追加到原堆／覆盖旧堆／取消**。递归兼容 ComfyUI 子图、`ComfyUI-Lora-Manager` 以及 `Power Lora Loader (rgthree)` 节点，严格过滤 `Prompt (LoraManager)` / `Save Image` 等非堆节点，只操作选中的一个兼容节点（没有选中时操作第一个）。发送后 LoRA Manager 节点 CLIP 子行默认折叠且强校验独立 CLIP（含 0 权重）不会被静默吞掉；桥接不会主动改写其他节点，但原插件自身可能联动连接的触发词节点。
 - **更新检查**：主页右上角铃铛会检查 GitHub Releases，有新版本时显示红点；弹窗中可查看当前/最新版本、更新日志，并手动重新检查。
 - **文件管理**：移动、重命名、批量重命名、创建目录、删除到垃圾箱、恢复和彻底删除。
 - **图版与分类**：支持 Pin 图、加入图版、分类管理和批量分类。
@@ -118,13 +126,11 @@ ComfyUI Universal Extractor 是一个 ComfyUI 自定义节点和图库工作台�
 - 支持搜索、分页、跳页、网格/列表视图。
 - 支持新增、编辑、删除、导入、导出和复制原始 JSON 内容。
 
-### Workbench 画师工作台
+### Workbench 提示词与画师工作台
 
-- 搜索画师资源库并按别名匹配。
-- 按帖子数量筛选。
-- 随机抽取画师提示词。
-- 支持 standard、creative、nai 和自定义输出格式。
-- 支持一键复制到剪贴板。
+- **画师串生成器**：搜索画师资源库并按别名、帖子数筛选，提供 `Anima / ComfyUI / NovelAI / 纯标签` 一键预设、随机/顺序/权重生成、格式化转换及本地「风格配方收藏」。
+- **提示词净化与转换**：支持嵌套括号安全分词、大小写忽略去重、`ComfyUI (tag:1.2)` / `NovelAI 1.2::tag::` / `Anima @name \(sub\)` / 纯标签双向互转，并可自动识别提取提示词中的画师标签一键加入生成器队列。
+- **灵感收集站**：内置设计/插画参考站评分导航，支持添加、筛选并管理自定义参考书签。
 
 ### Settings 设置
 
@@ -173,6 +179,10 @@ ComfyUI-Universal-Extractor/
 │   └── gallery/
 │       ├── routes.py
 │       ├── service.py
+│       ├── color_engine.py
+│       ├── lora_resolver.py
+│       ├── image_search.py
+│       ├── semantic_search.py
 │       ├── state_store.py
 │       ├── metadata.py
 │       ├── update_checker.py
@@ -181,6 +191,7 @@ ComfyUI-Universal-Extractor/
 ├── web/comfyui/
 │   └── top_menu_extension.js
 ├── docs/
+│   ├── DESIGN.md
 │   └── architecture.md
 ├── gallery_ui/
 │   ├── src/
@@ -199,7 +210,7 @@ ComfyUI-Universal-Extractor/
 - `gallery_state.json`：图片状态、分类、图版等持久化数据。
 - `gallery_state.json.bak-*`：图库状态自动恢复迁移前创建的时间戳备份文件。
 - `gallery_sources.json`：图库源配置。
-- `gallery_index.sqlite3`：图片分页索引，包含 `gallery_images` 主表、`gallery_index_meta` 元信息、`gallery_schema_migrations` 迁移记录、`gallery_images_fts` 搜索表、`gallery_image_color_family` 色系关系表和 `gallery_image_fingerprints` 变体指纹表。数据库使用 `PRAGMA user_version` 管理内部 schema 迁移，连接启用 WAL 和忙等待；索引是可重建派生数据，发现 SQLite 文件损坏时会隔离为 `.corrupt-*` 后重建，不会修改 `gallery_state.json` 用户状态。`gallery_images` 也缓存了图片真实宽高以便前端展示。
+- `gallery_index.sqlite3`：图片分页索引，包含 `gallery_images` 主表、`gallery_index_meta` 元信息、`gallery_schema_migrations` 迁移记录、`gallery_images_fts` 搜索表、`gallery_image_color_family` 色系关系表、`gallery_image_fingerprints` 变体指纹表以及 `gallery_image_embeddings` 本地语义向量表。数据库使用 `PRAGMA user_version` 管理内部 schema 迁移，连接启用 WAL 和忙等待；索引是可重建派生数据，发现 SQLite 文件损坏时会隔离为 `.corrupt-*` 后重建，不会修改 `gallery_state.json` 用户状态。`gallery_images` 也缓存了图片真实宽高与 OKLab 调色板以便前端展示。
 - `thumb_cache/`：缩略图缓存。
 - `trash/`：插件内置垃圾箱。
 
@@ -209,10 +220,10 @@ ComfyUI-Universal-Extractor/
 | --- | --- |
 | ComfyUI 节点 | Python 3.10+ |
 | 后端 API | aiohttp / ComfyUI PromptServer |
-| 图片处理 | Pillow，负责缩略图、元数据读取和色系索引 |
+| 图片与向量计算 | Pillow，结合可选 NumPy / 本地 CLIP Vision / ONNX / Transformers |
 | 数据存储 | SQLite WAL + JSON 文件 |
-| 前端 | React 19、TypeScript、Vite |
-| UI | Tailwind CSS、Lucide React Icons |
+| 前端 | React 19、TypeScript（strict）、Vite |
+| UI | Cupertino Craft CSS 设计系统（[docs/DESIGN.md](docs/DESIGN.md)）、Lucide React Icons |
 | 国际化 | 自研 i18n，中文 / English |
 
 ## API 概览
@@ -230,6 +241,8 @@ ComfyUI-Universal-Extractor/
 | `GET` | `/api/thumb` | 获取缩略图 |
 | `POST` | `/api/thumb/prewarm` | 批量预热缩略图 |
 | `GET` | `/api/color-index/status` | 获取色系索引补全进度 |
+| `GET` | `/api/images/search-status` | 检测视觉指纹与本地离线语义视觉模型就绪状态与索引进度 |
+| `POST` | `/api/images/search-by-image` | 双引擎以图搜图，支持 `mode=visual|hybrid|semantic` 与图库内图片直查 |
 | `POST` | `/api/image-state` | 更新图片状态 |
 | `POST` | `/api/import` | 导入图片或资源库文件 |
 | `POST` | `/api/images/delete` | 删除图片到垃圾箱 |
