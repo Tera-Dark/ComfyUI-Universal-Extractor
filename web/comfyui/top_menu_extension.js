@@ -91,43 +91,71 @@ const supportsActionBarButtons = async () => {
 
 const getUEIcon = () => {
     return `
-        <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
             <defs>
-                <linearGradient id="ue-bg" x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
-                    <stop stop-color="#101728"/>
-                    <stop offset="1" stop-color="#211433"/>
+                <linearGradient id="ue-btn-ceramic" x1="12" y1="2" x2="52" y2="62" gradientUnits="userSpaceOnUse">
+                    <stop offset="0" stop-color="#FFFFFF"/>
+                    <stop offset="0.58" stop-color="#F6F8FC"/>
+                    <stop offset="1" stop-color="#E7EDF6"/>
                 </linearGradient>
-                <radialGradient id="ue-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(20 14) rotate(47.49) scale(33.5313 34.7175)">
-                    <stop stop-color="#24365E" stop-opacity="0.95"/>
-                    <stop offset="1" stop-color="#24365E" stop-opacity="0"/>
+                <linearGradient id="ue-btn-back-card" x1="11" y1="11" x2="53" y2="53" gradientUnits="userSpaceOnUse">
+                    <stop offset="0" stop-color="#E4EEFE"/>
+                    <stop offset="1" stop-color="#C3D7F7"/>
+                </linearGradient>
+                <linearGradient id="ue-btn-sapphire" x1="12" y1="11" x2="52" y2="53" gradientUnits="userSpaceOnUse">
+                    <stop offset="0" stop-color="#2E9EFF"/>
+                    <stop offset="0.5" stop-color="#0B71EC"/>
+                    <stop offset="1" stop-color="#0047BD"/>
+                </linearGradient>
+                <radialGradient id="ue-btn-chroma-warm" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(49 16) rotate(135) scale(23)">
+                    <stop offset="0" stop-color="#FFA31A" stop-opacity="0.72"/>
+                    <stop offset="0.5" stop-color="#FF6B57" stop-opacity="0.3"/>
+                    <stop offset="1" stop-color="#FF6B57" stop-opacity="0"/>
                 </radialGradient>
-                <linearGradient id="ue-u" x1="18" y1="16" x2="50" y2="50" gradientUnits="userSpaceOnUse">
-                    <stop stop-color="#74F0FF"/>
-                    <stop offset="0.55" stop-color="#63B4FF"/>
-                    <stop offset="1" stop-color="#8A5CFF"/>
+                <radialGradient id="ue-btn-chroma-cool" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(15 48) rotate(-45) scale(24)">
+                    <stop offset="0" stop-color="#5AC8FA" stop-opacity="0.65"/>
+                    <stop offset="0.55" stop-color="#30D158" stop-opacity="0.26"/>
+                    <stop offset="1" stop-color="#30D158" stop-opacity="0"/>
+                </radialGradient>
+                <linearGradient id="ue-btn-rim" x1="32" y1="12" x2="32" y2="52" gradientUnits="userSpaceOnUse">
+                    <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.58"/>
+                    <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0.14"/>
+                    <stop offset="1" stop-color="#00286E" stop-opacity="0.22"/>
                 </linearGradient>
-                <linearGradient id="ue-spark" x1="44" y1="12" x2="54" y2="22" gradientUnits="userSpaceOnUse">
-                    <stop stop-color="#FFF3A8"/>
-                    <stop offset="1" stop-color="#FFB870"/>
-                </linearGradient>
-                <filter id="ue-shadow" x="8" y="8" width="48" height="50" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+                <clipPath id="ue-btn-lens-clip">
+                    <rect x="12" y="12" width="40" height="40" rx="11"/>
+                </clipPath>
+                <filter id="ue-btn-lens-shadow" x="6" y="8" width="52" height="52" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
                     <feFlood flood-opacity="0" result="BackgroundImageFix"/>
                     <feColorMatrix in="SourceAlpha" result="hardAlpha" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0"/>
-                    <feOffset dy="4"/>
-                    <feGaussianBlur stdDeviation="4"/>
+                    <feOffset dy="2.5"/>
+                    <feGaussianBlur stdDeviation="2.5"/>
                     <feComposite in2="hardAlpha" operator="out"/>
-                    <feColorMatrix values="0 0 0 0 0.0823529 0 0 0 0 0.0470588 0 0 0 0 0.152941 0 0 0 0.42 0"/>
-                    <feBlend in2="BackgroundImageFix" result="effect1_dropShadow_ue"/>
-                    <feBlend in="SourceGraphic" in2="effect1_dropShadow_ue" result="shape"/>
+                    <feColorMatrix values="0 0 0 0 0.035 0 0 0 0 0.137 0 0 0 0 0.34 0 0 0 0.28 0"/>
+                    <feBlend in2="BackgroundImageFix" result="shadow"/>
+                    <feBlend in="SourceGraphic" in2="shadow" result="shape"/>
                 </filter>
             </defs>
-            <rect width="64" height="64" rx="18" fill="url(#ue-bg)"/>
-            <rect x="1" y="1" width="62" height="62" rx="17" fill="none" stroke="rgba(255,255,255,0.08)"/>
-            <circle cx="19" cy="16" r="18" fill="url(#ue-glow)"/>
-            <g filter="url(#ue-shadow)">
-                <path d="M18 18V34.5C18 44.165 23.82 50 32 50C40.18 50 46 44.165 46 34.5V18" stroke="url(#ue-u)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M0 18C0 4.5 4.5 0 18 0H46C59.5 0 64 4.5 64 18V46C64 59.5 59.5 64 46 64H18C4.5 64 0 59.5 0 46V18Z" fill="url(#ue-btn-ceramic)"/>
+            <path d="M0.35 18C0.35 4.75 4.75 0.35 18 0.35H46C59.25 0.35 63.65 4.75 63.65 18V46C63.65 59.25 59.25 63.65 46 63.65H18C4.75 63.65 0.35 59.25 0.35 46V18Z" stroke="#CFD8E6" stroke-width="0.7" stroke-opacity="0.78"/>
+            <g transform="rotate(-7.5 32 32)">
+                <rect x="10.5" y="10.5" width="43" height="43" rx="11" fill="url(#ue-btn-back-card)" stroke="#B4C6E6" stroke-width="0.75"/>
             </g>
-            <path d="M49.5 11.5L50.766 15.234L54.5 16.5L50.766 17.766L49.5 21.5L48.234 17.766L44.5 16.5L48.234 15.234L49.5 11.5Z" fill="url(#ue-spark)"/>
+            <g filter="url(#ue-btn-lens-shadow)">
+                <rect x="12" y="12" width="40" height="40" rx="11" fill="url(#ue-btn-sapphire)"/>
+                <g clip-path="url(#ue-btn-lens-clip)">
+                    <rect x="12" y="12" width="40" height="40" fill="url(#ue-btn-chroma-warm)"/>
+                    <rect x="12" y="12" width="40" height="40" fill="url(#ue-btn-chroma-cool)"/>
+                    <path d="M12 12H52V24.5C41 28 23 26.2 12 22.8V12Z" fill="#FFFFFF" fill-opacity="0.12"/>
+                </g>
+                <rect x="12.45" y="12.45" width="39.1" height="39.1" rx="10.55" stroke="url(#ue-btn-rim)" stroke-width="0.9"/>
+            </g>
+            <path d="M20.25 26V23C20.25 21.481 21.481 20.25 23 20.25H26" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M38 20.25H41C42.519 20.25 43.75 21.481 43.75 23V26" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M43.75 38V41C43.75 42.519 42.519 43.75 41 43.75H38" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M26 43.75H23C21.481 43.75 20.25 42.519 20.25 41V38" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="32" cy="32" r="7" fill="#FFFFFF" fill-opacity="0.14"/>
+            <path d="M32 24.4C32.68 29.45 34.55 31.32 39.6 32C34.55 32.68 32.68 34.55 32 39.6C31.32 34.55 29.45 32.68 24.4 32C29.45 31.32 31.32 29.45 32 24.4Z" fill="#FFFFFF"/>
         </svg>
     `;
 };

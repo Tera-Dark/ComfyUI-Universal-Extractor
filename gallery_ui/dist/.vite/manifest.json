@@ -74,7 +74,7 @@
     ]
   },
   "index.html": {
-    "file": "assets/index-CZIUsSVH.js",
+    "file": "assets/index-DZJyWXkI.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -93,11 +93,11 @@
       "src/components/workbench/WorkbenchWorkspace.tsx"
     ],
     "css": [
-      "assets/index-BQBBYyqq.css"
+      "assets/index-CvtlLxex.css"
     ]
   },
   "src/components/gallery/BoardShareModal.tsx": {
-    "file": "assets/BoardShareModal-CjJ8pN66.js",
+    "file": "assets/BoardShareModal-BxNR5n2Q.js",
     "name": "BoardShareModal",
     "src": "src/components/gallery/BoardShareModal.tsx",
     "isDynamicEntry": true,
@@ -109,7 +109,7 @@
     ]
   },
   "src/components/gallery/DualFolderWorkspace.tsx": {
-    "file": "assets/DualFolderWorkspace-DUASRTLF.js",
+    "file": "assets/DualFolderWorkspace-CpSejkjQ.js",
     "name": "DualFolderWorkspace",
     "src": "src/components/gallery/DualFolderWorkspace.tsx",
     "isDynamicEntry": true,
@@ -121,7 +121,7 @@
     ]
   },
   "src/components/gallery/ImageDetailModal.tsx": {
-    "file": "assets/ImageDetailModal-CENRf5pR.js",
+    "file": "assets/ImageDetailModal-BkmeZfEo.js",
     "name": "ImageDetailModal",
     "src": "src/components/gallery/ImageDetailModal.tsx",
     "isDynamicEntry": true,
@@ -140,7 +140,7 @@
     ]
   },
   "src/components/gallery/ImageSearchModal.tsx": {
-    "file": "assets/ImageSearchModal-8CYmQxgT.js",
+    "file": "assets/ImageSearchModal-DUOW5GEI.js",
     "name": "ImageSearchModal",
     "src": "src/components/gallery/ImageSearchModal.tsx",
     "isDynamicEntry": true,
@@ -156,7 +156,7 @@
     ]
   },
   "src/components/gallery/MetadataViewerModal.tsx": {
-    "file": "assets/MetadataViewerModal-lwa9sq5N.js",
+    "file": "assets/MetadataViewerModal-DQ_GbKHH.js",
     "name": "MetadataViewerModal",
     "src": "src/components/gallery/MetadataViewerModal.tsx",
     "isDynamicEntry": true,
@@ -169,7 +169,7 @@
     ]
   },
   "src/components/gallery/VariantGroupsView.tsx": {
-    "file": "assets/VariantGroupsView-BL8l4tbm.js",
+    "file": "assets/VariantGroupsView-DkAAPLN6.js",
     "name": "VariantGroupsView",
     "src": "src/components/gallery/VariantGroupsView.tsx",
     "isDynamicEntry": true,
@@ -179,7 +179,7 @@
     ]
   },
   "src/components/library/LibraryWorkspace.tsx": {
-    "file": "assets/LibraryWorkspace-MVZC1kvW.js",
+    "file": "assets/LibraryWorkspace-BXSKCvCA.js",
     "name": "LibraryWorkspace",
     "src": "src/components/library/LibraryWorkspace.tsx",
     "isDynamicEntry": true,
@@ -196,7 +196,7 @@
     ]
   },
   "src/components/settings/SettingsWorkspace.tsx": {
-    "file": "assets/SettingsWorkspace-DErB6VcM.js",
+    "file": "assets/SettingsWorkspace-Bq2faqpb.js",
     "name": "SettingsWorkspace",
     "src": "src/components/settings/SettingsWorkspace.tsx",
     "isDynamicEntry": true,
@@ -211,7 +211,7 @@
     ]
   },
   "src/components/workbench/WorkbenchWorkspace.tsx": {
-    "file": "assets/WorkbenchWorkspace-DnIOo2ZG.js",
+    "file": "assets/WorkbenchWorkspace-nsVmkOvw.js",
     "name": "WorkbenchWorkspace",
     "src": "src/components/workbench/WorkbenchWorkspace.tsx",
     "isDynamicEntry": true,

@@ -19,6 +19,14 @@
   flex-shrink: 0;
 }
 
+.ue-topbar-brand-icon {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
 .ue-topbar-brand strong {
   font-size: 15px;
   font-weight: 600;

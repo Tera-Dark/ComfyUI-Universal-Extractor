@@ -160,6 +160,14 @@ export const TopNavigation = ({
         >
           {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
         </button>
+        <img
+          src={`${import.meta.env.BASE_URL}favicon.svg?v=ue-logo-20261212`}
+          alt=""
+          aria-hidden="true"
+          className="ue-topbar-brand-icon"
+          width={22}
+          height={22}
+        />
         <strong>Universal</strong>
         <span className="ue-topbar-scope">{t("topStatus", { tab: activeTab })}</span>
       </div>

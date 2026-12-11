@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="gallery_ui/public/favicon.svg" width="56" height="56" alt="ComfyUI Universal Extractor" />
+</p>
+
 # ComfyUI Universal Extractor
 
 ## 2.0.0 · Cupertino Craft v2.0、OKLab 感知色系、智能 LoRA、双引擎以图搜图与创作者工作台
