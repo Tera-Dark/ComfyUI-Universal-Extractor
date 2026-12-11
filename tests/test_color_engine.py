@@ -41,10 +41,11 @@ def test_center_weighted_subject_accent_rescue_and_numpy_parity():
     draw = ImageDraw.Draw(img)
     draw.rectangle([20, 20, 44, 44], fill=(215, 28, 42, 255))
 
-    np_profile = color_engine._extract_numpy(img, min_ratio=0.25)
-    pure_profile = color_engine._extract_pure(img, min_ratio=0.25)
+    profiles = [color_engine._extract_pure(img, min_ratio=0.25)]
+    if color_engine.HAS_NUMPY:
+        profiles.append(color_engine._extract_numpy(img, min_ratio=0.25))
 
-    for profile in (np_profile, pure_profile):
+    for profile in profiles:
         assert "red" in profile["color_families_text"]
         assert "white" in profile["color_families_text"]
         palette = json.loads(profile["palette_json"])

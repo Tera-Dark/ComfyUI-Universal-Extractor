@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import io
-import os
 from types import SimpleNamespace
 
-import numpy as np
 import pytest
 from aiohttp import FormData, web
 from aiohttp.test_utils import TestClient, TestServer
@@ -44,9 +42,10 @@ def test_numpy_mirror_and_center_crop_matching(isolated_gallery_env):
     image_search.build_search_index(env.service._environment, SimpleNamespace(checkpoint=lambda *args: None))
 
     # Mirrored query
+    has_numpy = image_search.np is not None
     mirrored = ImageOps.mirror(orig).resize((200, 200))
     res_mirror = image_search.find_images(env.service._environment, image_search.describe_upload(encode_bytes(mirrored, "JPEG", quality=85)))
-    assert res_mirror["accelerated"] is True
+    assert res_mirror["accelerated"] is has_numpy
     assert len(res_mirror["matches"]) >= 1
     assert res_mirror["matches"][0]["image"]["filename"] == "hero.png"
     assert res_mirror["matches"][0]["match_reason"] == "visual_mirrored"
@@ -60,18 +59,20 @@ def test_numpy_mirror_and_center_crop_matching(isolated_gallery_env):
     assert res_crop["matches"][0]["match_reason"] == "visual_cropped"
 
     # Pure-Python parity check on find_images when numpy path is disabled
-    orig_np = image_search.np
-    try:
-        image_search.np = None
-        pure_res = image_search.find_images(env.service._environment, image_search.describe_upload(encode_bytes(mirrored, "JPEG", quality=85)))
-        assert pure_res["accelerated"] is False
-        assert pure_res["matches"][0]["image"]["filename"] == "hero.png"
-        assert pure_res["matches"][0]["score"] == res_mirror["matches"][0]["score"]
-    finally:
-        image_search.np = orig_np
+    if has_numpy:
+        orig_np = image_search.np
+        try:
+            image_search.np = None
+            pure_res = image_search.find_images(env.service._environment, image_search.describe_upload(encode_bytes(mirrored, "JPEG", quality=85)))
+            assert pure_res["accelerated"] is False
+            assert pure_res["matches"][0]["image"]["filename"] == "hero.png"
+            assert pure_res["matches"][0]["score"] == res_mirror["matches"][0]["score"]
+        finally:
+            image_search.np = orig_np
 
 
 def test_semantic_indexing_and_hybrid_search(isolated_gallery_env, monkeypatch):
+    np = pytest.importorskip("numpy")
     env = isolated_gallery_env
     # Create two visually distinct images that share a semantic signature vs an unrelated one
     red_scene = Image.new("RGB", (128, 128), (220, 40, 50))
@@ -155,6 +156,7 @@ def test_semantic_indexing_and_hybrid_search(isolated_gallery_env, monkeypatch):
 
 @pytest.mark.anyio
 async def test_search_status_and_dual_routes(isolated_gallery_env, monkeypatch):
+    np = pytest.importorskip("numpy")
     env = isolated_gallery_env
     from py.gallery import routes
 
