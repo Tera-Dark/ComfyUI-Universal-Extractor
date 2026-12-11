@@ -1,5 +1,12 @@
 # ComfyUI Universal Extractor
 
+## 1.9.2 · 工程架构重构、媒体缓存修正与稳定性加固
+
+- **媒体版本化缓存与垃圾箱真缩略图**：为图片/画板封面/重命名响应补充 `v=` 版本参数，规范 `/thumb` 与 `/image-file` 的条件缓存头；为 `/universal_gallery/api/trash/file?thumb=1` 补齐 WebP 缩略图缓存生成。
+- **ComfyUI 前端兼容性修复（Issue #6）**：`top_menu_extension.js` 优先使用 `window.comfyAPI` shim，消除废弃 legacy API 导入警告。
+- **前端严谨度与构建优化**：启用 TypeScript `strict: true`、新增 `ErrorBoundary` 故障隔离、移除未使用的 Tailwind v4 依赖、英文词典拆分为按需加载分包。
+- **前后端模块化拆解与 CI 门禁升级**：拆解 `ImageDetailModal`、`GalleryWorkspace`、`routes.py`、`indexing.py` 等超大文件并引入 `ruff` 静态检查。
+
 ## 1.9.0 · Cupertino Craft 视觉重塑、大屏无感切图/双图对比与新版 ComfyUI 深度适配
 
 - **全站 Cupertino Craft (Apple HIG) 视觉与主题系统**：统一浅色 / 深色 / 跟随系统三种外观，顶部栏与设置页可一键切换；重做右侧批量检视器与大屏暗色毛玻璃工具栏。

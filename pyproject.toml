@@ -1,7 +1,7 @@
 [project]
 name = "tera-universal-extractor"
 description = "ComfyUI custom node and gallery workspace for prompt libraries, searchable image notes, and reusable extraction workflows."
-version = "1.9.1"
+version = "1.9.2"
 license = { file = "LICENSE.txt" }
 readme = "README.md"
 requires-python = ">=3.10"
@@ -30,3 +30,17 @@ requires-comfyui = ">=0.3.0"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+"api/__init__.py" = ["F401"]
+"nodes/__init__.py" = ["F401"]
+"py/gallery/service.py" = ["E402", "F401"]
+"py/gallery/indexing.py" = ["F401"]
+"py/gallery/routes.py" = ["F401"]

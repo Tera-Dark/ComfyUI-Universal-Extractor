@@ -3,6 +3,7 @@ import { Activity, Suspense, lazy, startTransition, useCallback, useEffect, useR
 
 import { GalleryWorkspace } from "./components/gallery/GalleryWorkspace";
 import { GalleryInspectorPanel } from "./components/gallery/GalleryInspectorPanel";
+import { ErrorBoundary } from "./components/shared/ErrorBoundary";
 import { TopNavigation } from "./components/shared/TopNavigation";
 import { WorkspaceSidebar } from "./components/shared/WorkspaceSidebar";
 import { TextInputDialog } from "./components/shared/TextInputDialog";
@@ -21,8 +22,8 @@ import { useOperationStatus, type RunOperationOptions } from "./components/share
 import { getFolderBaseName } from "./components/shared/folderTree";
 import { buildWorkspaceUrl, isSearchOnlyLocationChange, readWorkspaceLocation, type WorkspaceLocation } from "./utils/workspaceLocation";
 import { isOnboardingTourCompleted, markOnboardingTourCompleted } from "./components/shared/onboardingTourModel";
+import { useComfyWorkflowBridge } from "./hooks/useComfyWorkflowBridge";
 import type { ImageRecord, UiPreferences, WorkspaceTab } from "./types/universal-gallery";
-import { trySendLoraStackToExistingComfyPage, trySendWorkflowToExistingComfyPage, type LoraStackApplyMode, type LoraStackPayload, type WorkflowPayload } from "./utils/comfyBridgeChannel";
 import "./App.css";
 
 const ImageDetailModal = lazy(() =>
@@ -38,7 +39,6 @@ const WorkbenchWorkspace = lazy(() =>
   import("./components/workbench/WorkbenchWorkspace").then((module) => ({ default: module.WorkbenchWorkspace })),
 );
 
-const PENDING_WORKFLOW_KEY = "universal-extractor:pending-workflow";
 const DEFAULT_OUTPUT_SOURCE_ROOT = "default_output::";
 const FOLDER_REF_SEPARATOR = "::";
 
@@ -54,22 +54,6 @@ interface FolderDialogState {
   initialValue: string;
   sourcePath?: string;
 }
-
-const clearPendingWorkflowPayload = () => {
-  try {
-    window.localStorage.removeItem(PENDING_WORKFLOW_KEY);
-  } catch {
-    // Best effort cleanup; a stale pending payload must not force a new page.
-  }
-};
-
-const storeUndeliveredWorkflowPayload = (payload: WorkflowPayload) => {
-  try {
-    window.localStorage.setItem(PENDING_WORKFLOW_KEY, JSON.stringify(payload));
-  } catch {
-    clearPendingWorkflowPayload();
-  }
-};
 
 
 function App() {
@@ -595,113 +579,11 @@ function App() {
     });
   };
 
-  const handleOpenImageWorkflow = async (image: { relative_path: string; original_url?: string; url?: string }) => {
-    const approved = await confirm({
-      title: t("modalOpenWorkflow"),
-      message: t("workflowSendConfirm", { name: image.relative_path }),
-      tone: "warning",
-      confirmLabel: t("commonSend"),
-      cancelLabel: t("libraryCancel"),
-    });
-    if (!approved) {
-      return;
-    }
-
-    await runOperation(async () => {
-      const metadata = await galleryApi.getImageMetadata(image.relative_path);
-      const payload = {
-        id: `wf-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        workflow: metadata.workflow,
-        prompt: metadata.metadata && typeof metadata.metadata === "object" ? (metadata.metadata as Record<string, unknown>).prompt ?? null : null,
-        image: image.relative_path,
-        imageUrl: image.original_url || image.url || null,
-        ts: Date.now(),
-      };
-
-      if (!payload.workflow && !payload.prompt) {
-        throw new Error(t("modalNoMetadata"));
-      }
-
-      storeUndeliveredWorkflowPayload(payload);
-      const sentToExistingPage = await trySendWorkflowToExistingComfyPage(payload);
-
-      if (!sentToExistingPage) {
-        throw new Error(t("workflowNoComfyPage"));
-      }
-      clearPendingWorkflowPayload();
-
-    }, {
-      pending: t("operationSendWorkflow"),
-      success: t("workflowSendSuccess"),
-      error: (error) => (error instanceof Error ? error.message : t("modalNoMetadata")),
-    }).catch(() => undefined);
-  };
-
-  const handleApplyImageLoraStack = async (image: ImageRecord) => {
-    // Read the recipe first so an image with no active LoRAs does not offer
-    // destructive choices, and the confirmation can show the actual count.
-    const loraManager = await runOperation(async () => {
-      const metadata = await galleryApi.getImageMetadata(image.relative_path);
-      const stack = metadata.recipe?.lora_manager;
-      if (!stack?.detected || !Array.isArray(stack.loras) ||
-          !stack.loras.some((item) => item && item.enabled !== false && typeof item.name === "string" && item.name.trim())) {
-        throw new Error(t("loraStackApplyNoStack"));
-      }
-      return stack;
-    }, {
-      pending: t("loraStackReading"),
-      error: (error) => (error instanceof Error ? error.message : t("loraStackApplyNoStack")),
-    }).catch(() => null);
-    if (!loraManager) return;
-
-    // Mirror the bridge's last-name-wins deduplication in the confirmation.
-    const activeByName = new Map(loraManager.loras
-      .filter((item) => item && item.enabled !== false && typeof item.name === "string" && item.name.trim())
-      .map((item) => [item.name.trim(), item]));
-    const differentClipCount = [...activeByName.values()].filter((item) => {
-      const model = Number(item.strength_model ?? 1);
-      const clip = Number(item.strength_clip ?? model);
-      return Number.isFinite(model) && Number.isFinite(clip) && model !== clip;
-    }).length;
-    const choice = await choose({
-      title: t("loraStackApply"),
-      message: t("loraStackApplyConfirm", { name: image.relative_path, count: activeByName.size }) +
-        (differentClipCount ? `\n${t("loraStackClipWarning", { count: differentClipCount })}` : ""),
-      tone: "warning",
-      confirmLabel: t("loraStackAppend"),
-      alternativeLabel: t("loraStackReplace"),
-      cancelLabel: t("libraryCancel"),
-    });
-    if (choice === "cancel") return;
-    const mode: LoraStackApplyMode = choice === "confirm" ? "append" : "replace";
-
-    await runOperation(async () => {
-      const payload: LoraStackPayload = {
-        id: `lora-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        mode,
-        loraManager,
-        image: image.relative_path,
-        imageUrl: image.original_url || image.url || null,
-        ts: Date.now(),
-      };
-      const result = await trySendLoraStackToExistingComfyPage(payload);
-      if (result.outdatedBridge) throw new Error(t("loraStackBridgeOutdated"));
-      if (!result.delivered) throw new Error(t("loraStackApplyNoComfyPage"));
-      if (!result.ok) throw new Error(result.error || t("loraStackApplyNoTargetNode"));
-      return result.summary;
-    }, {
-      pending: t("operationApplyLoraStack"),
-      success: (summary) => summary
-        ? t(mode === "append" ? "loraStackAppendedSuccess" : "loraStackReplacedSuccess",
-          { count: summary.applied, name: summary.target })
-        : t("loraStackApplySuccess"),
-      successDetail: (summary) => summary
-        ? t(mode === "append" ? "loraStackAppendDetail" : "loraStackReplaceDetail",
-          { added: summary.added, updated: summary.updated, removed: summary.removed })
-        : "",
-      error: (error) => (error instanceof Error ? error.message : t("loraStackApplyNoStack")),
-    }).catch(() => undefined);
-  };
+  const { handleOpenImageWorkflow, handleApplyImageLoraStack } = useComfyWorkflowBridge({
+    confirm,
+    choose,
+    runOperation,
+  });
 
   const selectedGalleryImages = useMemo(() => {
     const selectedPathSet = new Set(gallery.selectedImagePaths);
@@ -1004,8 +886,9 @@ function App() {
               trashBusy={gallery.trashBusy}
             />
           ) : activeTab === "library" ? (
-            <Suspense fallback={<div className="ue-gallery-state"><div className="ue-loading-orb" /><p>{t("libraryLoading")}</p></div>}>
-              <LibraryWorkspace
+            <ErrorBoundary name="LibraryWorkspace">
+              <Suspense fallback={<div className="ue-gallery-state"><div className="ue-loading-orb" /><p>{t("libraryLoading")}</p></div>}>
+                <LibraryWorkspace
                 onSelectLibrary={(name) => void handleLibrarySelect(name)}
                 onCreateLibrary={() => void handleCreateLibrary()}
                 libraries={library.libraries}
@@ -1120,26 +1003,31 @@ function App() {
                 }}
               />
             </Suspense>
+            </ErrorBoundary>
           ) : activeTab === "workbench" ? null : (
-            <Suspense fallback={<div className="ue-gallery-state"><div className="ue-loading-orb" /><p>{t("commonLoading")}</p></div>}>
-              <SettingsWorkspace
-                sources={gallery.context?.sources ?? []}
-                preferences={uiPreferences}
-                onDirtyChange={setSettingsDirty}
-                onPreferencesChange={updateUiPreferences}
-                onSourcesChange={() => gallery.refresh()}
-                onRestartOnboarding={() => setOnboardingOpen(true)}
-              />
-            </Suspense>
+            <ErrorBoundary name="SettingsWorkspace">
+              <Suspense fallback={<div className="ue-gallery-state"><div className="ue-loading-orb" /><p>{t("commonLoading")}</p></div>}>
+                <SettingsWorkspace
+                  sources={gallery.context?.sources ?? []}
+                  preferences={uiPreferences}
+                  onDirtyChange={setSettingsDirty}
+                  onPreferencesChange={updateUiPreferences}
+                  onSourcesChange={() => gallery.refresh()}
+                  onRestartOnboarding={() => setOnboardingOpen(true)}
+                />
+              </Suspense>
+            </ErrorBoundary>
           )}
           {workbenchVisited ? <Activity mode={activeTab === "workbench" ? "visible" : "hidden"}>
-            <Suspense fallback={<div className="ue-gallery-state"><div className="ue-loading-orb" /><p>{t("commonLoading")}</p></div>}>
-              <WorkbenchWorkspace
-                libraries={library.libraries}
-                activeLibraryName={library.activeLibraryName}
-                onLibrarySelect={handleWorkbenchLibrarySelect}
-              />
-            </Suspense>
+            <ErrorBoundary name="WorkbenchWorkspace">
+              <Suspense fallback={<div className="ue-gallery-state"><div className="ue-loading-orb" /><p>{t("commonLoading")}</p></div>}>
+                <WorkbenchWorkspace
+                  libraries={library.libraries}
+                  activeLibraryName={library.activeLibraryName}
+                  onLibrarySelect={handleWorkbenchLibrarySelect}
+                />
+              </Suspense>
+            </ErrorBoundary>
           </Activity> : null}
         </main>
 
@@ -1174,29 +1062,31 @@ function App() {
       </div>
 
       {gallery.selectedImage ? (
-        <Suspense fallback={null}>
-          <ImageDetailModal
-            image={gallery.selectedImage}
-            onClose={() => gallery.setSelectedImage(null)}
-            onSaveState={handleUpdateImageState}
-            onRenameFile={handleRenameImage}
-            onDeleteFile={handleDeleteSingleImage}
-            onOpenWorkflow={handleOpenImageWorkflow}
-            onApplyLoraStack={handleApplyImageLoraStack}
-            navigation={gallery.detailNavigation}
-            onRegisterLeave={registerDetailLeaveGuard}
-            onNavigate={(nextIndex) => {
-              const items = gallery.detailNavigation?.items ?? [];
-              const nextImage = items[nextIndex];
-              if (!nextImage) return;
-              gallery.setSelectedImage(nextImage);
-              gallery.setDetailNavigation({
-                items,
-                currentIndex: nextIndex,
-              });
-            }}
-          />
-        </Suspense>
+        <ErrorBoundary name="ImageDetailModal" onReset={() => gallery.setSelectedImage(null)}>
+          <Suspense fallback={null}>
+            <ImageDetailModal
+              image={gallery.selectedImage}
+              onClose={() => gallery.setSelectedImage(null)}
+              onSaveState={handleUpdateImageState}
+              onRenameFile={handleRenameImage}
+              onDeleteFile={handleDeleteSingleImage}
+              onOpenWorkflow={handleOpenImageWorkflow}
+              onApplyLoraStack={handleApplyImageLoraStack}
+              navigation={gallery.detailNavigation}
+              onRegisterLeave={registerDetailLeaveGuard}
+              onNavigate={(nextIndex) => {
+                const items = gallery.detailNavigation?.items ?? [];
+                const nextImage = items[nextIndex];
+                if (!nextImage) return;
+                gallery.setSelectedImage(nextImage);
+                gallery.setDetailNavigation({
+                  items,
+                  currentIndex: nextIndex,
+                });
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
       ) : null}
 
       <TextInputDialog

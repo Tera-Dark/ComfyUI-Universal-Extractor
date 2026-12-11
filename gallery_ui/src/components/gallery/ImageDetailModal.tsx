@@ -1,6 +1,7 @@
 import "../../styles/metadata.css";
 import { DisclosureMenu } from "../shared/DisclosureMenu";
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -19,24 +20,18 @@ import {
   ChevronRight,
   ClipboardCopy,
   Columns2,
-  Copy,
-  Cpu,
   Expand,
   ExternalLink,
   FileJson,
   Film,
   ImageOff,
   Layers,
-  Palette,
   PencilLine,
   Pin,
   RotateCcw,
   Save,
   Search,
-  Send,
   Shrink,
-  Sliders,
-  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -48,36 +43,28 @@ import { useToast } from "../shared/ToastViewport";
 import type { DetailNavigationState, ImageMetadata, ImageRecord, VariantGroup } from "../../types/universal-gallery";
 import { formatFileSize, formatLongDateTime } from "../../utils/formatters";
 import { isEditableTarget } from "../../utils/interaction";
-import { isDecodedImageCached, loadDecodedImage, preferredScrollBehavior } from "../../utils/imageLoading";
+import { loadDecodedImage, preferredScrollBehavior } from "../../utils/imageLoading";
 import { getPositivePromptText } from "../../utils/metadata";
+import { DetailInspectorSidebar } from "./detail/DetailInspectorSidebar";
+import { ImageComparePicker } from "./detail/ImageComparePicker";
+import { LightboxFilmstrip } from "./detail/LightboxFilmstrip";
+import {
+  MAX_ZOOM,
+  MIN_ZOOM,
+  clamp,
+  clampPan,
+  copyTextWithFallback,
+  editorForImage,
+  isCachedFullImage,
+  makeLightboxVisual,
+  type DetailDraft,
+  type DetailDraftField,
+  type DetailEditor,
+  type DragState,
+  type LightboxVisual,
+  type PanPosition,
+} from "./detail/detailHelpers";
 import "../../styles/detail.css";
-
-const isCachedFullImage = (src: string) => isDecodedImageCached(src);
-
-const copyTextWithFallback = async (value: string) => {
-  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-    try {
-      await navigator.clipboard.writeText(value);
-      return;
-    } catch {
-      // Fall back to execCommand when clipboard API is blocked in non-HTTPS / embedded views.
-    }
-  }
-  const textarea = document.createElement("textarea");
-  textarea.value = value;
-  textarea.setAttribute("readonly", "true");
-  textarea.style.position = "fixed";
-  textarea.style.top = "-9999px";
-  textarea.style.left = "-9999px";
-  document.body.appendChild(textarea);
-  textarea.focus();
-  textarea.select();
-  const ok = document.execCommand("copy");
-  document.body.removeChild(textarea);
-  if (!ok) {
-    throw new Error("Clipboard copy failed");
-  }
-};
 
 interface ImageDetailModalProps {
   image: ImageRecord;
@@ -91,77 +78,6 @@ interface ImageDetailModalProps {
   onNavigate: (index: number) => void;
   onRegisterLeave?: (guard: (() => Promise<boolean>) | null) => void;
 }
-
-interface PanPosition {
-  x: number;
-  y: number;
-}
-
-interface DragState {
-  pointerId: number;
-  startX: number;
-  startY: number;
-  originX: number;
-  originY: number;
-}
-
-interface DetailDraft {
-  title: string;
-  category: string;
-  notes: string;
-  pinned: boolean;
-  filename: string;
-}
-
-type DetailDraftField = keyof DetailDraft;
-
-interface DetailEditor {
-  imagePath: string;
-  draft: DetailDraft;
-  saved: DetailDraft;
-  touched: Partial<Record<DetailDraftField, boolean>>;
-}
-
-const draftFromImage = (image: ImageRecord): DetailDraft => ({
-  title: image.title || "",
-  category: image.category || "",
-  notes: image.notes || "",
-  pinned: image.pinned || image.favorite || false,
-  filename: image.filename || "",
-});
-
-const editorForImage = (image: ImageRecord): DetailEditor => {
-  const draft = draftFromImage(image);
-  return { imagePath: image.relative_path, draft, saved: draft, touched: {} };
-};
-
-interface LightboxVisual {
-  key: string;
-  src: string;
-  bg: string;
-  alt: string;
-}
-
-const MIN_ZOOM = 1;
-const MAX_ZOOM = 5;
-
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-
-const clampPan = (value: number, scale: number, viewportSize: number) => {
-  if (scale <= MIN_ZOOM) {
-    return 0;
-  }
-
-  const limit = ((scale - 1) * viewportSize) / 2 + 48;
-  return clamp(value, -limit, limit);
-};
-
-const makeLightboxVisual = (image: ImageRecord): LightboxVisual => ({
-  key: image.relative_path,
-  src: image.original_url || image.url,
-  bg: image.thumb_url || image.original_url || image.url,
-  alt: image.title || image.filename,
-});
 
 
 export const ImageDetailModal = ({
@@ -196,7 +112,7 @@ export const ImageDetailModal = ({
   const leavingRef = useRef(false);
   const workspaceLeaveRef = useRef<() => Promise<boolean>>(async () => false);
   const isEditorBusy = isLeaving || isSavingState || isRenamingFile;
-  const setDraftField = <K extends DetailDraftField>(field: K, value: DetailDraft[K]) => {
+  const setDraftField = useCallback(<K extends DetailDraftField>(field: K, value: DetailDraft[K]) => {
     // A late edit while "save and continue" is in flight must not be silently lost.
     if (leavingRef.current || isEditorBusy) return;
     setEditor((current) => ({
@@ -204,7 +120,8 @@ export const ImageDetailModal = ({
       draft: { ...current.draft, [field]: value },
       touched: { ...current.touched, [field]: true },
     }));
-  };
+  }, [isEditorBusy]);
+  const clearFileActionError = useCallback(() => setFileActionError(null), []);
   const [zoomScale, setZoomScale] = useState(MIN_ZOOM);
   const [pan, setPan] = useState<PanPosition>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -346,15 +263,7 @@ export const ImageDetailModal = ({
     return () => controller.abort();
   }, [compareMode, compareImage]);
 
-  const filteredCompareItems = compareItems.filter((item) => {
-    const query = compareSearch.trim().toLowerCase();
-    if (!query) return true;
-    return (
-      item.filename.toLowerCase().includes(query) ||
-      (item.title || "").toLowerCase().includes(query) ||
-      item.relative_path.toLowerCase().includes(query)
-    );
-  });
+  // Compare picker filtering is delegated to ImageComparePicker.
 
   const handleToggleCompareMode = () => {
     if (!canCompare) return;
@@ -1106,481 +1015,57 @@ export const ImageDetailModal = ({
               />
             )}
             {compareMode && showComparePicker ? (
-              <div
-                className="ue-lightbox-compare-picker"
-                role="dialog"
-                aria-label={t("detailComparePick")}
-                onClick={(event) => event.stopPropagation()}
-                onWheel={(event) => event.stopPropagation()}
-              >
-                <div className="ue-lightbox-compare-picker-head">
-                  <label className="ue-lightbox-compare-search">
-                    <Search size={14} />
-                    <input
-                      type="search"
-                      value={compareSearch}
-                      onChange={(event) => setCompareSearch(event.target.value)}
-                      placeholder={t("detailCompareSearchPlaceholder")}
-                      autoFocus
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="ue-lightbox-compare-icon-btn"
-                    onClick={() => setShowComparePicker(false)}
-                    aria-label={t("modalClose")}
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-                <div className="ue-lightbox-compare-picker-grid">
-                  {filteredCompareItems.length ? filteredCompareItems.map((candidate) => {
-                    const isLeft = candidate.relative_path === image.relative_path;
-                    const isRight = candidate.relative_path === compareImage?.relative_path;
-                    return (
-                      <button
-                        key={candidate.relative_path}
-                        type="button"
-                        className={`ue-lightbox-compare-option ${isRight ? "is-selected" : ""} ${isLeft ? "is-left" : ""}`}
-                        onClick={() => {
-                          setCompareImagePath(candidate.relative_path);
-                          setShowComparePicker(false);
-                        }}
-                        title={candidate.filename}
-                      >
-                        <div className="ue-lightbox-compare-option-thumb">
-                          <img src={candidate.thumb_url || candidate.url} alt={candidate.filename} loading="lazy" />
-                          {isLeft ? <span className="ue-lightbox-compare-option-tag">{t("detailCompareLeftBadge")}</span> : null}
-                          {isRight ? <span className="ue-lightbox-compare-option-tag is-right">{t("detailCompareRightBadge")}</span> : null}
-                        </div>
-                        <span className="ue-lightbox-compare-option-name">{candidate.filename}</span>
-                      </button>
-                    );
-                  }) : (
-                    <p className="ue-lightbox-compare-picker-empty">{t("detailCompareEmpty")}</p>
-                  )}
-                </div>
-              </div>
+              <ImageComparePicker
+                compareItems={compareItems}
+                leftPath={image.relative_path}
+                rightPath={compareImage?.relative_path ?? null}
+                search={compareSearch}
+                onSearchChange={setCompareSearch}
+                onSelect={(path) => {
+                  setCompareImagePath(path);
+                  setShowComparePicker(false);
+                }}
+                onClose={() => setShowComparePicker(false)}
+              />
             ) : null}
           </div>
 
-          <aside className={`ue-lightbox-inspector ${showInspector ? "is-open" : ""}`} inert={!showInspector} aria-hidden={!showInspector}>
-            <div className="ue-lightbox-inspector-head">
-              <div>
-                <h3>{draftFilename || image.filename}</h3>
-                <p>{detailStats.join(" · ")}</p>
-              </div>
-              <a
-                href={image.url}
-                target="_blank"
-                rel="noreferrer"
-                className="ue-detail-link ue-detail-link--icon"
-                aria-label={t("modalOpenFull")}
-                title={t("modalOpenFull")}
-              >
-                <ExternalLink size={14} />
-              </a>
-            </div>
-
-            <section className="ue-detail-section">
-              <div className="ue-detail-section-title">
-                <Palette size={15} />
-                <span>{t("modalEditSection")}</span>
-              </div>
-
-              <div className="ue-detail-form">
-                <label>
-                  <span>{t("modalTitleField")}</span>
-                  <input
-                    value={draftTitle}
-                    disabled={isEditorBusy}
-                    onChange={(event) => setDraftField("title", event.target.value)}
-                    placeholder={t("galleryTitlePlaceholder")}
-                  />
-                </label>
-                <label>
-                  <span>{t("modalFilenameField")}</span>
-                  <input value={draftFilename} disabled={isEditorBusy} onChange={(event) => { setDraftField("filename", event.target.value); setFileActionError(null); }} />
-                </label>
-                <label>
-                  <span>{t("modalCategory")}</span>
-                  <input
-                    value={draftCategory}
-                    disabled={isEditorBusy}
-                    onChange={(event) => setDraftField("category", event.target.value)}
-                    placeholder={t("galleryCategoryPlaceholder")}
-                  />
-                </label>
-                <label>
-                  <span>{t("modalNotesField")}</span>
-                  <textarea
-                    value={draftNotes}
-                    disabled={isEditorBusy}
-                    onChange={(event) => setDraftField("notes", event.target.value)}
-                    placeholder={t("galleryNotesPlaceholder")}
-                  />
-                </label>
-              </div>
-
-              <div className="ue-detail-savebar">
-                <div className="ue-detail-savecopy">
-                  <strong>{hasUnsavedEdits ? t("modalUnsavedStateBadge") : t("modalSavedStateBadge")}</strong>
-                  <span>{t(isFilenameDirty ? "modalFilenameRenameHint" : "modalSaveHint")}</span>
-                </div>
-                <button
-                  className="ue-icon-action ue-icon-action--filled"
-                  onClick={() => void handleSave()}
-                  disabled={!isStateDirty || isSavingState || isLoading}
-                  aria-label={isSavingState ? t("commonLoading") : t("modalSaveState")}
-                  title={isSavingState ? t("commonLoading") : t("modalSaveState")}
-                >
-                  <Save size={14} />
-                </button>
-              </div>
-              {stateSaveError ? <div className="ue-inline-error">{stateSaveError}</div> : null}
-            </section>
-
-            {isLoading ? (
-              <div className="ue-detail-state">
-                <div className="ue-loading-orb" />
-                <p>{t("modalLoading")}</p>
-              </div>
-            ) : error ? (
-              <div className="ue-inline-error">{error}</div>
-            ) : (
-              <div className="ue-recipe-container">
-                {/* Positive Prompt Card */}
-                {getPositivePromptText(metadata) ? (
-                  <div className="ue-recipe-card ue-recipe-card--positive">
-                    <div className="ue-recipe-card-head">
-                      <div className="ue-recipe-card-title">
-                        <span className="ue-recipe-indicator ue-recipe-indicator--positive" />
-                        <span>{t("metadataPositivePrompt")}</span>
-                      </div>
-                      <button
-                        className={`ue-recipe-copy-btn ${copiedField === "positive" ? "is-copied" : ""}`}
-                        onClick={() => void handleCopyPositivePrompt()}
-                        type="button"
-                        aria-label={t("metadataCopyPositive")}
-                      >
-                        {copiedField === "positive" ? <Check size={12} /> : <Copy size={12} />}
-                        <span>{copiedField === "positive" ? t("recipeCopiedSuccess") : t("recipeCopyPositive")}</span>
-                      </button>
-                    </div>
-                    <div className="ue-recipe-prompt-body">{getPositivePromptText(metadata)}</div>
-                  </div>
-                ) : null}
-
-                {/* Negative Prompt Card */}
-                {(metadata?.recipe?.negative_prompt || metadata?.summary?.negative_prompt) ? (
-                  <div className="ue-recipe-card ue-recipe-card--negative">
-                    <div className="ue-recipe-card-head">
-                      <div className="ue-recipe-card-title">
-                        <span className="ue-recipe-indicator ue-recipe-indicator--negative" />
-                        <span>{t("metadataNegativePrompt")}</span>
-                      </div>
-                      <button
-                        className={`ue-recipe-copy-btn ${copiedField === "negative" ? "is-copied" : ""}`}
-                        onClick={() => void handleCopyNegativePrompt()}
-                        type="button"
-                        aria-label={t("recipeCopyNegative")}
-                      >
-                        {copiedField === "negative" ? <Check size={12} /> : <Copy size={12} />}
-                        <span>{copiedField === "negative" ? t("recipeCopiedSuccess") : t("recipeCopyNegative")}</span>
-                      </button>
-                    </div>
-                    <div className="ue-recipe-prompt-body">
-                      {metadata.recipe?.negative_prompt || metadata.summary.negative_prompt}
-                    </div>
-                  </div>
-                ) : null}
-
-                {/* Checkpoint Model & LoRAs */}
-                {(metadata?.recipe?.checkpoint || (metadata?.recipe?.loras && metadata.recipe.loras.length > 0)) ? (
-                  <div className="ue-recipe-card">
-                    <div className="ue-recipe-card-head">
-                      <div className="ue-recipe-card-title">
-                        <Cpu size={14} />
-                        <span>{t("recipeCheckpoint")} & {t("recipeLoras")}</span>
-                      </div>
-                    </div>
-                    {metadata.recipe?.checkpoint ? (
-                      <div className="ue-recipe-model-badge" title={metadata.recipe.checkpoint}>
-                        <Boxes size={13} />
-                        <span>{metadata.recipe.checkpoint}</span>
-                      </div>
-                    ) : null}
-                    {metadata.recipe?.loras && metadata.recipe.loras.length > 0 ? (
-                      <div className="ue-recipe-lora-list">
-                        {metadata.recipe.loras.map((lora, idx) => (
-                          <div key={`${lora.name}-${idx}`} className="ue-recipe-lora-chip">
-                            <span className="ue-recipe-lora-name" title={lora.name}>
-                              {lora.name}
-                            </span>
-                            <div className="ue-recipe-lora-weights">
-                              <span className="ue-recipe-lora-weight-tag" title={t("loraModelWeight")}>
-                                M:{lora.strength_model}
-                              </span>
-                              {lora.strength_clip !== lora.strength_model ? (
-                                <span className="ue-recipe-lora-weight-tag" title={t("loraClipWeight")}>
-                                  C:{lora.strength_clip}
-                                </span>
-                              ) : null}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                {/* Generation Parameters Grid */}
-                {metadata?.recipe && (
-                  metadata.recipe.steps ||
-                  metadata.recipe.cfg ||
-                  metadata.recipe.sampler ||
-                  metadata.recipe.seed !== null ||
-                  metadata.recipe.width
-                ) ? (
-                  <div className="ue-recipe-card">
-                    <div className="ue-recipe-card-head">
-                      <div className="ue-recipe-card-title">
-                        <Sliders size={14} />
-                        <span>{t("recipeParams")}</span>
-                      </div>
-                      <button
-                        className={`ue-recipe-copy-btn ${copiedField === "full" ? "is-copied" : ""}`}
-                        onClick={() => void handleCopyFullRecipe()}
-                        type="button"
-                        aria-label={t("recipeCopyFull")}
-                      >
-                        {copiedField === "full" ? <Check size={12} /> : <Copy size={12} />}
-                        <span>{copiedField === "full" ? t("recipeCopiedSuccess") : t("recipeCopyFull")}</span>
-                      </button>
-                    </div>
-
-                    <div className="ue-recipe-params-grid">
-                      {metadata.recipe.seed !== null && metadata.recipe.seed !== undefined ? (
-                        <div className="ue-recipe-param-item">
-                          <span className="ue-recipe-param-label">{t("recipeSeed")}</span>
-                          <div className="ue-recipe-param-value">
-                            <span title={String(metadata.recipe.seed)}>{String(metadata.recipe.seed)}</span>
-                            <button
-                              className="ue-recipe-param-copy-btn"
-                              onClick={() => void handleCopySeed(metadata.recipe!.seed!)}
-                              title={t("recipeCopySeed")}
-                              type="button"
-                            >
-                              <Copy size={11} />
-                            </button>
-                          </div>
-                        </div>
-                      ) : null}
-
-                      {metadata.recipe.steps ? (
-                        <div className="ue-recipe-param-item">
-                          <span className="ue-recipe-param-label">{t("recipeSteps")}</span>
-                          <div className="ue-recipe-param-value">{metadata.recipe.steps}</div>
-                        </div>
-                      ) : null}
-
-                      {metadata.recipe.cfg ? (
-                        <div className="ue-recipe-param-item">
-                          <span className="ue-recipe-param-label">{t("recipeCfg")}</span>
-                          <div className="ue-recipe-param-value">{metadata.recipe.cfg}</div>
-                        </div>
-                      ) : null}
-
-                      {metadata.recipe.sampler ? (
-                        <div className="ue-recipe-param-item">
-                          <span className="ue-recipe-param-label">{t("recipeSampler")}</span>
-                          <div className="ue-recipe-param-value" title={`${metadata.recipe.sampler} / ${metadata.recipe.scheduler || "normal"}`}>
-                            {metadata.recipe.sampler}
-                          </div>
-                        </div>
-                      ) : null}
-
-                      {metadata.recipe.width && metadata.recipe.height ? (
-                        <div className="ue-recipe-param-item">
-                          <span className="ue-recipe-param-label">{t("recipeSize")}</span>
-                          <div className="ue-recipe-param-value">{`${metadata.recipe.width} × ${metadata.recipe.height}`}</div>
-                        </div>
-                      ) : null}
-
-                      {metadata.recipe.denoise !== null && metadata.recipe.denoise !== undefined ? (
-                        <div className="ue-recipe-param-item">
-                          <span className="ue-recipe-param-label">{t("recipeDenoise")}</span>
-                          <div className="ue-recipe-param-value">{metadata.recipe.denoise}</div>
-                        </div>
-                      ) : null}
-                    </div>
-
-                    <div className="ue-recipe-bottom-actions">
-                      {canOpenWorkflow ? (
-                        <button
-                          className="ue-secondary-btn"
-                          type="button"
-                          onClick={() => void onOpenWorkflow(image)}
-                        >
-                          <Send size={13} />
-                          <span>{t("recipeSendWorkflow")}</span>
-                        </button>
-                      ) : null}
-
-                      {metadata.recipe.loras && metadata.recipe.loras.length > 0 ? (
-                        <button
-                          className="ue-secondary-btn"
-                          type="button"
-                          onClick={() => void onApplyLoraStack(image)}
-                        >
-                          <Layers size={13} />
-                          <span>{t("recipeApplyLoraStack")}</span>
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                ) : null}
-
-                {/* Artist Prompt Library Tokens (if any) */}
-                {metadata?.artist_prompts?.length ? (
-                  <details className="ue-detail-disclosure">
-                    <summary>
-                      <Sparkles size={14} />
-                      <span>{t("modalPromptSection")}</span>
-                      <strong>{metadata.artist_prompts.length}</strong>
-                    </summary>
-                    <div className="ue-detail-pill-list">
-                      {metadata.artist_prompts.map((prompt, index) => (
-                        <div key={`${prompt}-${index}`} className="ue-detail-pill">
-                          {prompt}
-                        </div>
-                      ))}
-                    </div>
-                  </details>
-                ) : null}
-
-                {/* Image Edit & Notes Section */}
-                <details className="ue-detail-disclosure">
-                  <summary>
-                    <Palette size={14} />
-                    <span>{t("modalEditSection")}</span>
-                  </summary>
-
-                  <div className="ue-detail-form" style={{ marginTop: "12px" }}>
-                    <label>
-                      <span>{t("modalTitleField")}</span>
-                      <input
-                        value={draftTitle}
-                        disabled={isEditorBusy}
-                        onChange={(event) => setDraftField("title", event.target.value)}
-                        placeholder={t("galleryTitlePlaceholder")}
-                      />
-                    </label>
-                    <label>
-                      <span>{t("modalFilenameField")}</span>
-                      <input value={draftFilename} disabled={isEditorBusy} onChange={(event) => { setDraftField("filename", event.target.value); setFileActionError(null); }} />
-                    </label>
-                    <label>
-                      <span>{t("modalCategory")}</span>
-                      <input
-                        value={draftCategory}
-                        disabled={isEditorBusy}
-                        onChange={(event) => setDraftField("category", event.target.value)}
-                        placeholder={t("galleryCategoryPlaceholder")}
-                      />
-                    </label>
-                    <label>
-                      <span>{t("modalNotesField")}</span>
-                      <textarea
-                        value={draftNotes}
-                        disabled={isEditorBusy}
-                        onChange={(event) => setDraftField("notes", event.target.value)}
-                        placeholder={t("galleryNotesPlaceholder")}
-                      />
-                    </label>
-                  </div>
-
-                  <div className="ue-detail-savebar">
-                    <div className="ue-detail-savecopy">
-                      <strong>{hasUnsavedEdits ? t("modalUnsavedStateBadge") : t("modalSavedStateBadge")}</strong>
-                      <span>{t(isFilenameDirty ? "modalFilenameRenameHint" : "modalSaveHint")}</span>
-                    </div>
-                    <button
-                      className="ue-icon-action ue-icon-action--filled"
-                      onClick={() => void handleSave()}
-                      disabled={!isStateDirty || isSavingState || isLoading}
-                      aria-label={isSavingState ? t("commonLoading") : t("modalSaveState")}
-                      title={isSavingState ? t("commonLoading") : t("modalSaveState")}
-                    >
-                      <Save size={14} />
-                    </button>
-                  </div>
-                  {stateSaveError ? <div className="ue-inline-error">{stateSaveError}</div> : null}
-                </details>
-
-                {/* Raw Metadata */}
-                {metadata?.metadata && metadataKeys.length ? (
-                  <details className="ue-detail-disclosure">
-                    <summary>
-                      <FileJson size={14} />
-                      <span>{t("modalMetadataSection")}</span>
-                      <strong>{metadataKeys.length}</strong>
-                    </summary>
-                    <pre className="ue-meta-raw">{JSON.stringify(metadata.metadata, null, 2)}</pre>
-                  </details>
-                ) : !getPositivePromptText(metadata) && !metadata?.recipe ? (
-                  <div className="ue-detail-state ue-detail-state--empty">
-                    <p>{t("modalNoMetadata")}</p>
-                  </div>
-                ) : null}
-
-                {/* Related Variants */}
-                {relatedVariantGroups.length ? (
-                  <details className="ue-detail-disclosure">
-                    <summary>
-                      <Boxes size={14} />
-                      <span>{t("variantRelated")}</span>
-                      <strong>{relatedVariantGroups.length}</strong>
-                    </summary>
-                    <div className="ue-detail-variant-list">
-                      {relatedVariantGroups.map((group) => (
-                        <div key={group.id} className="ue-detail-variant-item">
-                          <img src={group.cover_image.thumb_url} alt={group.cover_image.filename} loading="lazy" decoding="async" />
-                          <span>
-                            <strong>{t(`variantType_${group.type}`)}</strong>
-                            <small>{t("variantImageCount", { count: group.count })}</small>
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </details>
-                ) : null}
-              </div>
-            )}
-          </aside>
+          <DetailInspectorSidebar
+            image={image}
+            showInspector={showInspector}
+            detailStats={detailStats}
+            draft={editor.draft}
+            isEditorBusy={isEditorBusy}
+            hasUnsavedEdits={hasUnsavedEdits}
+            isFilenameDirty={isFilenameDirty}
+            isStateDirty={isStateDirty}
+            isSavingState={isSavingState}
+            isLoading={isLoading}
+            error={error}
+            stateSaveError={stateSaveError}
+            metadata={metadata}
+            metadataKeys={metadataKeys}
+            relatedVariantGroups={relatedVariantGroups}
+            copiedField={copiedField}
+            canOpenWorkflow={canOpenWorkflow}
+            onSetDraftField={setDraftField}
+            onClearFileActionError={clearFileActionError}
+            onSave={handleSave}
+            onCopyPositivePrompt={handleCopyPositivePrompt}
+            onCopyNegativePrompt={handleCopyNegativePrompt}
+            onCopyFullRecipe={handleCopyFullRecipe}
+            onCopySeed={handleCopySeed}
+            onOpenWorkflow={onOpenWorkflow}
+            onApplyLoraStack={onApplyLoraStack}
+          />
 
           {navigation && navigation.items.length > 1 && showFilmstrip ? (
-            <div className="ue-lightbox-filmstrip" role="region" aria-label={t("imageFilmstrip")}>
-              <div className="ue-lightbox-filmstrip-track">
-                {navigation.items.map((navItem, idx) => {
-                  const isCurrent = idx === currentIndex;
-                  const thumb = navItem.thumb_url || navItem.url;
-                  return (
-                    <button
-                      key={navItem.relative_path || idx}
-                      ref={isCurrent ? activeThumbRef : undefined}
-                      type="button"
-                      className={`ue-lightbox-filmstrip-item ${isCurrent ? "is-active" : ""}`}
-                      onClick={() => handleRequestNavigate(idx)}
-                      title={navItem.title || navItem.filename}
-                      aria-label={navItem.title || navItem.filename}
-                    >
-                      <img src={thumb} alt={navItem.filename} loading="lazy" />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <LightboxFilmstrip
+              items={navigation.items}
+              currentIndex={currentIndex}
+              activeThumbRef={activeThumbRef}
+              onNavigate={handleRequestNavigate}
+            />
           ) : null}
         </div>
 

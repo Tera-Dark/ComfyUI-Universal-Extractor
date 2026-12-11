@@ -3,28 +3,17 @@ import { galleryDensityMetrics, type InterfaceDensity } from "./galleryDensity";
 import type { CSSProperties } from "react";
 import { useVariantRequests } from "../../hooks/useVariantRequests";
 import { useGallerySelection } from "./useGallerySelection";
+import { useGalleryBoxSelection } from "./useGalleryBoxSelection";
 import { preferredScrollBehavior } from "../../utils/imageLoading";
 import { readStorageItem, writeStorageItem } from "../../utils/safeStorage";
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronUp,
   CheckSquare,
-  ClipboardCopy,
-  ExternalLink,
-  FileJson,
-  Folder as FolderIcon,
-  FolderPlus,
-  Image as ImageIcon,
-  Layers,
-  Pin,
-  RotateCcw,
-  Send,
-  Square,
-  Tag,
-  Trash2,
 } from "lucide-react";
 
 import { useI18n } from "../../i18n/I18nProvider";
+import { ErrorBoundary } from "../shared/ErrorBoundary";
 import { useConfirm } from "../shared/ConfirmDialog";
 import { parseFolderRef } from "../shared/folderTree";
 import { useToast } from "../shared/ToastViewport";
@@ -42,20 +31,22 @@ import type {
   VariantGroup,
   VariantGroupType,
 } from "../../types/universal-gallery";
-import { PAGE_SIZE, formatFileSize } from "../../utils/formatters";
+import { PAGE_SIZE } from "../../utils/formatters";
 import { describeFailedPaths, getDeleteOutcome } from "../../utils/galleryOperationResults";
 import { getPositivePromptText } from "../../utils/metadata";
 import { ApiRequestError, galleryApi } from "../../services/galleryApi";
 import { BoardPickerModal } from "./BoardPickerModal";
 import { CategoryPickerModal } from "./CategoryPickerModal";
+import {
+  GalleryContextMenu,
+} from "./GalleryContextMenu";
 import { GalleryMainContent } from "./GalleryMainContent";
 import { GalleryToolbar } from "./GalleryToolbar";
 import { prefetchGalleryImage } from "./galleryImagePrefetch";
-import { dedupeVisibleSelection, getIntersectingSelectionKeys, type RectLike, type SelectionBoxState } from "./gallerySelectionModel";
 import { getActiveFilterControlCount, getStoredViewMode, type ContentViewMode } from "./galleryWorkspaceModel";
 import { TrashWorkspaceView } from "./TrashWorkspaceView";
 import { useVirtualMasonry } from "./useVirtualMasonry";
-import { FloatingLayerPortal, isEditableTarget, placeMenuForEvent, useDismissableLayer } from "../../utils/interaction";
+import { isEditableTarget, placeMenuForEvent, useDismissableLayer } from "../../utils/interaction";
 // Keep the first Gallery screen immediate; organizer, variants, sharing and
 // metadata are downloaded only when someone opens those optional surfaces.
 const DualFolderWorkspace = lazy(() => import("./DualFolderWorkspace").then((m) => ({ default: m.DualFolderWorkspace })));
@@ -64,8 +55,6 @@ const BoardShareModal = lazy(() => import("./BoardShareModal").then((m) => ({ de
 const MetadataViewerModal = lazy(() => import("./MetadataViewerModal").then((m) => ({ default: m.MetadataViewerModal })));
 const ImageSearchModal = lazy(() => import("./ImageSearchModal").then((m) => ({ default: m.ImageSearchModal })));
 
-const SELECTION_AUTO_SCROLL_EDGE_PX = 72;
-const SELECTION_AUTO_SCROLL_MAX_STEP_PX = 30;
 const GALLERY_VIEW_MODE_STORAGE_KEY = "universal-extractor:gallery-view-mode";
 const MOBILE_DENSITY_STORAGE_KEY = "universal-extractor:mobile-density";
 
@@ -234,7 +223,6 @@ export const GalleryWorkspace = ({
   const [showFiltersMenu, setShowFiltersMenu] = useState(false);
   const [metadataViewerImage, setMetadataViewerImage] = useState<ImageRecord | null>(null);
   const [selectionMode, setSelectionMode] = useState(defaultSelectionMode);
-  const [selectionBox, setSelectionBox] = useState<SelectionBoxState | null>(null);
   const [galleryViewMode, setGalleryViewMode] = useState<ContentViewMode>(() =>
     getStoredViewMode(GALLERY_VIEW_MODE_STORAGE_KEY, "grid"),
   );
@@ -278,19 +266,11 @@ export const GalleryWorkspace = ({
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [gridWidth, setGridWidth] = useState(0);
   const [gridScrollMargin, setGridScrollMargin] = useState(0);
-  const [selectionFrozenGridWidth, setSelectionFrozenGridWidth] = useState(0);
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
   const dragDepthRef = useRef(0);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const galleryWorkspaceRef = useRef<HTMLElement | null>(null);
   const cardRefs = useRef<Record<string, HTMLElement | null>>({});
-  const isDraggingSelectionRef = useRef(false);
-  const selectionDragResetTimerRef = useRef<number | null>(null);
-  const selectionBoxBasePathsRef = useRef<string[]>([]);
-  const selectionBoxAccumulatedPathsRef = useRef<string[]>([]);
-  const selectionBoxCardRectsRef = useRef<Record<string, RectLike>>({});
-  const selectionBoxStartScrollTopRef = useRef(0);
-  const selectionBoxAppendRef = useRef(false);
   const scrollContainerRef = useRef<HTMLElement | null>(null);
 
   const activeImages = variantMode && selectedVariantGroup ? variantImages : images;
@@ -320,9 +300,43 @@ export const GalleryWorkspace = ({
   );
   const selectedCount = pageSelectedPaths.length;
   const hasSelection = selectedCount > 0;
-  const selectionLayoutLocked = Boolean(selectionBox);
-  useEffect(()=>{onSelectionDragChange?.(selectionLayoutLocked);return ()=>onSelectionDragChange?.(false);},[selectionLayoutLocked,onSelectionDragChange]);
   const selectionEnabled = !dualFolderMode;
+  const getMasonryItemLayoutRef = useRef<(index: number) => { left: number; top: number; width: number; height: number } | null>(() => null);
+
+  const { setSelection, handleImageSelectionClick, selectAllVisible, clearSelection, lastSelectedPathRef } = useGallerySelection({
+    visibleSelectionPaths, pageSelectedPaths, onSelectionChange,
+  });
+
+  const {
+    selectionBox,
+    selectionFrozenGridWidth,
+    isDraggingSelectionRef,
+    handleSelectionPointerDown,
+    handleSelectionPointerMove,
+    handleSelectionPointerEnd,
+  } = useGalleryBoxSelection({
+    selectionEnabled,
+    isTrashView,
+    galleryViewMode,
+    activeImages,
+    trashItems,
+    visibleSelectionPaths,
+    pageSelectedPaths,
+    imageIndexByPath,
+    gridWidth,
+    scrollElement,
+    gridRef,
+    galleryWorkspaceRef,
+    scrollContainerRef,
+    cardRefs,
+    getMasonryItemLayoutRef,
+    setSelection,
+  });
+  const selectionLayoutLocked = Boolean(selectionBox);
+  useEffect(() => {
+    onSelectionDragChange?.(selectionLayoutLocked);
+    return () => onSelectionDragChange?.(false);
+  }, [selectionLayoutLocked, onSelectionDragChange]);
   const inspectorSelectionActive = !isTrashView && (dualFolderMode ? selectedImagePaths.length > 0 : selectionMode || selectedCount > 0);
   const selectedTrashItems = useMemo(
     () => (isTrashView ? trashItems.filter((item) => selectedImagePathSet.has(item.id)) : []),
@@ -409,26 +423,6 @@ export const GalleryWorkspace = ({
     onSelectionChange(pageSelectedPaths);
   }, [dualFolderMode, onSelectionChange, pageSelectedPaths, selectedImagePaths]);
 
-  useEffect(() => {
-    if (selectionEnabled) {
-      return;
-    }
-    setSelectionBox(null);
-    isDraggingSelectionRef.current = false;
-    selectionBoxBasePathsRef.current = [];
-    selectionBoxAccumulatedPathsRef.current = [];
-    selectionBoxCardRectsRef.current = {};
-    selectionBoxStartScrollTopRef.current = 0;
-    setSelectionFrozenGridWidth(0);
-    selectionBoxAppendRef.current = false;
-  }, [selectionEnabled]);
-
-  useEffect(() => () => {
-    if (selectionDragResetTimerRef.current !== null) {
-      window.clearTimeout(selectionDragResetTimerRef.current);
-    }
-  }, []);
-
   useLayoutEffect(() => {
     const scrollContainer = gridRef.current?.closest(".ue-main-shell") as HTMLElement | null;
     scrollContainerRef.current = scrollContainer;
@@ -513,30 +507,9 @@ export const GalleryWorkspace = ({
     return () => window.cancelAnimationFrame(frame);
   }, [returnScroll, isLoading, selectedSubfolder, page, searchValue, images]);
   const effectiveColumns = masonryLayout.columnCount;
-  const getMasonryItemLayout = masonryLayout.getItemLayout;
-
-  const getEstimatedGridCardRect = useCallback((relativePath: string): RectLike | null => {
-    if (isTrashView || galleryViewMode !== "grid") {
-      return null;
-    }
-    const index = imageIndexByPath.get(relativePath);
-    if (index === undefined || !gridRef.current) {
-      return null;
-    }
-
-    const layout = getMasonryItemLayout(index);
-    if (!layout) return null;
-    const gridRect = gridRef.current.getBoundingClientRect();
-    const left = gridRect.left + layout.left;
-    const top = gridRect.top + layout.top;
-
-    return {
-      left,
-      right: left + layout.width,
-      top,
-      bottom: top + layout.height,
-    };
-  }, [galleryViewMode, imageIndexByPath, isTrashView, getMasonryItemLayout]);
+  useLayoutEffect(() => {
+    getMasonryItemLayoutRef.current = masonryLayout.getItemLayout;
+  }, [masonryLayout.getItemLayout]);
 
   useEffect(() => {
     if (!enableImagePrefetch || !activeImages.length || isTrashView || typeof IntersectionObserver === "undefined") {
@@ -626,10 +599,6 @@ export const GalleryWorkspace = ({
       await onImportFiles(files, activeImportSourceId);
     }
   };
-
-  const { setSelection, handleImageSelectionClick, selectAllVisible, clearSelection, lastSelectedPathRef } = useGallerySelection({
-    visibleSelectionPaths, pageSelectedPaths, onSelectionChange,
-  });
 
   const variantQuery = useMemo(
     () => ({
@@ -938,252 +907,6 @@ export const GalleryWorkspace = ({
   const getAbsoluteImageUrl = (image: ImageRecord) =>
     new URL(image.original_url || image.url, window.location.origin).toString();
 
-  const updateSelectionFromBox = useCallback((box: SelectionBoxState) => {
-    const selectionKeys = isTrashView
-      ? trashItems.map((item) => ({ key: item.id }))
-      : activeImages.map((image) => ({ key: image.relative_path }));
-    const scrollDelta = (scrollContainerRef.current?.scrollTop ?? 0) - selectionBoxStartScrollTopRef.current;
-
-    const intersectedPaths = getIntersectingSelectionKeys({
-      selectionBox: box,
-      keys: selectionKeys.map((item) => item.key),
-      scrollDelta,
-      getRect: (key) =>
-        selectionBoxCardRectsRef.current[key] ??
-        cardRefs.current[key]?.getBoundingClientRect() ??
-        getEstimatedGridCardRect(key),
-    });
-
-    setSelectionBox(current=>current && current.scrollDelta !== scrollDelta ? {...current,scrollDelta} : current);
-    setSelection(selectionBoxAppendRef.current
-      ? dedupeVisibleSelection([...selectionBoxBasePathsRef.current,...intersectedPaths],visibleSelectionPaths)
-      : intersectedPaths);
-
-  }, [activeImages, getEstimatedGridCardRect, isTrashView, setSelection, trashItems, visibleSelectionPaths]);
-
-  const handleSelectionPointerDown = useCallback((event: React.PointerEvent<HTMLElement>) => {
-    if (!selectionEnabled || event.button !== 0 || event.pointerType === "touch") {
-      return;
-    }
-
-    const target = event.target as HTMLElement;
-    if (target.closest("button, input, select, textarea, a, label, .ue-filter-bar")) {
-      return;
-    }
-
-    isDraggingSelectionRef.current = false;
-    if (selectionDragResetTimerRef.current !== null) {
-      window.clearTimeout(selectionDragResetTimerRef.current);
-      selectionDragResetTimerRef.current = null;
-    }
-    selectionBoxBasePathsRef.current = pageSelectedPaths;
-    selectionBoxAccumulatedPathsRef.current = [];
-    selectionBoxCardRectsRef.current = Object.fromEntries(
-      visibleSelectionPaths
-        .map((path) => {
-          const rect = cardRefs.current[path]?.getBoundingClientRect() ?? getEstimatedGridCardRect(path);
-          return rect ? [path, rect] : null;
-        })
-        .filter((entry): entry is [string, RectLike] => entry !== null),
-    );
-    setSelectionFrozenGridWidth(gridRef.current?.getBoundingClientRect().width || gridWidth);
-    selectionBoxStartScrollTopRef.current = scrollContainerRef.current?.scrollTop ?? 0;
-    selectionBoxAppendRef.current = event.ctrlKey || event.metaKey;
-    setSelectionBox({
-      startX: event.clientX,
-      startY: event.clientY,
-      currentX: event.clientX,
-      currentY: event.clientY,
-    });
-  }, [getEstimatedGridCardRect, gridWidth, pageSelectedPaths, selectionEnabled, visibleSelectionPaths]);
-
-  const handleSelectionPointerMove = useCallback((event: React.PointerEvent<HTMLElement>) => {
-    if (!selectionEnabled || !selectionBox) {
-      return;
-    }
-
-    const bounds=scrollContainerRef.current?.getBoundingClientRect();
-    const nextBox = {
-      ...selectionBox,
-      currentX: bounds && bounds.width > 0 ? Math.max(bounds.left,Math.min(event.clientX,bounds.right)) : event.clientX,
-      currentY: bounds && bounds.height > 0 ? Math.max(Math.max(60,bounds.top),Math.min(event.clientY,Math.min(window.innerHeight,bounds.bottom))) : event.clientY,
-    };
-    const shouldStartDrag =
-      Math.abs(nextBox.currentX - nextBox.startX) > 6 ||
-      Math.abs(nextBox.currentY - nextBox.startY) > 6;
-
-    if (shouldStartDrag && !isDraggingSelectionRef.current) {
-      isDraggingSelectionRef.current = true;
-      scrollContainerRef.current?.setPointerCapture?.(event.pointerId);
-
-    }
-    setSelectionBox(nextBox);
-    if (isDraggingSelectionRef.current) {
-      updateSelectionFromBox(nextBox);
-    }
-  }, [selectionBox, selectionEnabled, updateSelectionFromBox]);
-
-  const handleSelectionPointerEnd = useCallback((event?: React.PointerEvent<HTMLElement>) => {
-    if (!selectionBox) {
-      return;
-    }
-
-    if (
-      typeof event?.currentTarget.hasPointerCapture === "function" &&
-      typeof event.currentTarget.releasePointerCapture === "function" &&
-      event.currentTarget.hasPointerCapture(event.pointerId)
-    ) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-
-    if (!isDraggingSelectionRef.current) {
-      setSelectionBox(null);
-      selectionBoxBasePathsRef.current = [];
-      selectionBoxAccumulatedPathsRef.current = [];
-      selectionBoxCardRectsRef.current = {};
-      selectionBoxStartScrollTopRef.current = 0;
-      setSelectionFrozenGridWidth(0);
-      selectionBoxAppendRef.current = false;
-      return;
-    }
-
-    setSelectionBox(null);
-    selectionBoxBasePathsRef.current = [];
-    selectionBoxAccumulatedPathsRef.current = [];
-    selectionBoxCardRectsRef.current = {};
-    selectionBoxStartScrollTopRef.current = 0;
-    setSelectionFrozenGridWidth(0);
-    selectionBoxAppendRef.current = false;
-    selectionDragResetTimerRef.current = window.setTimeout(() => {
-      isDraggingSelectionRef.current = false;
-      selectionDragResetTimerRef.current = null;
-    }, 160);
-  }, [selectionBox]);
-
-  useEffect(() => {
-    if (!scrollElement || !selectionBox) {
-      return;
-    }
-
-    let frame = 0;
-    const handleSelectionScroll = () => {
-      if (!isDraggingSelectionRef.current) {
-        return;
-      }
-      if (frame) {
-        window.cancelAnimationFrame(frame);
-      }
-      frame = window.requestAnimationFrame(() => {
-        frame = 0;
-        updateSelectionFromBox(selectionBox);
-      });
-    };
-
-    scrollElement.addEventListener("scroll", handleSelectionScroll, { passive: true });
-    return () => {
-      if (frame) {
-        window.cancelAnimationFrame(frame);
-      }
-      scrollElement.removeEventListener("scroll", handleSelectionScroll);
-    };
-  }, [scrollElement, selectionBox, updateSelectionFromBox]);
-
-  useEffect(() => {
-    if (!scrollElement || !selectionBox) {
-      return;
-    }
-
-    let frame = 0;
-    const tick = () => {
-      frame = window.requestAnimationFrame(tick);
-      if (!isDraggingSelectionRef.current) {
-        return;
-      }
-
-      const bounds = scrollElement.getBoundingClientRect();
-      const rect = {top:Math.max(60,bounds.top),bottom:Math.min(window.innerHeight,bounds.bottom)};
-      const maxScroll = Math.max(0, scrollElement.scrollHeight - scrollElement.clientHeight);
-      if (maxScroll <= 0) {
-        return;
-      }
-
-      let delta = 0;
-      if (selectionBox.currentY > rect.bottom - SELECTION_AUTO_SCROLL_EDGE_PX) {
-        const distanceIntoEdge = SELECTION_AUTO_SCROLL_EDGE_PX - (rect.bottom - selectionBox.currentY);
-        delta = Math.ceil(Math.min(1, distanceIntoEdge / SELECTION_AUTO_SCROLL_EDGE_PX) * SELECTION_AUTO_SCROLL_MAX_STEP_PX);
-      } else if (selectionBox.currentY < rect.top + SELECTION_AUTO_SCROLL_EDGE_PX) {
-        const distanceIntoEdge = SELECTION_AUTO_SCROLL_EDGE_PX - (selectionBox.currentY - rect.top);
-        delta = -Math.ceil(Math.min(1, distanceIntoEdge / SELECTION_AUTO_SCROLL_EDGE_PX) * SELECTION_AUTO_SCROLL_MAX_STEP_PX);
-      }
-
-      if (delta === 0) {
-        return;
-      }
-
-      const nextScrollTop = Math.min(maxScroll, Math.max(0, scrollElement.scrollTop + delta));
-      if (nextScrollTop === scrollElement.scrollTop) {
-        return;
-      }
-      scrollElement.scrollTop = nextScrollTop;
-      updateSelectionFromBox(selectionBox);
-    };
-
-    frame = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frame);
-  }, [scrollElement, selectionBox, updateSelectionFromBox]);
-
-  useEffect(() => {
-    if (!selectionEnabled || !scrollElement) {
-      return;
-    }
-
-    const handleMainPointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (target instanceof Node && galleryWorkspaceRef.current?.contains(target)) {
-        return;
-      }
-      handleSelectionPointerDown(event as unknown as React.PointerEvent<HTMLElement>);
-    };
-
-    const handleMainPointerMove = (event: PointerEvent) => {
-      handleSelectionPointerMove(event as unknown as React.PointerEvent<HTMLElement>);
-    };
-
-    const handleMainPointerEnd = (event: PointerEvent) => {
-      handleSelectionPointerEnd(event as unknown as React.PointerEvent<HTMLElement>);
-    };
-
-    const cancel = () => {
-      isDraggingSelectionRef.current=false;
-      setSelectionBox(null);
-      setSelectionFrozenGridWidth(0);
-      selectionBoxCardRectsRef.current={};
-      selectionBoxBasePathsRef.current=[];
-      selectionBoxAccumulatedPathsRef.current=[];
-      selectionBoxAppendRef.current=false;
-    };
-    const escape = (event:KeyboardEvent) => {if(event.key === "Escape")cancel();};
-    window.addEventListener("blur",cancel);
-    window.addEventListener("resize",cancel);
-    window.addEventListener("keydown",escape,true);
-    scrollElement.addEventListener("lostpointercapture",cancel);
-    scrollElement.addEventListener("pointerdown", handleMainPointerDown);
-    scrollElement.addEventListener("pointermove", handleMainPointerMove);
-    scrollElement.addEventListener("pointerup", handleMainPointerEnd);
-    scrollElement.addEventListener("pointercancel", handleMainPointerEnd);
-
-    return () => {
-      window.removeEventListener("blur",cancel);
-      window.removeEventListener("resize",cancel);
-      window.removeEventListener("keydown",escape,true);
-      scrollElement.removeEventListener("lostpointercapture",cancel);
-      scrollElement.removeEventListener("pointerdown", handleMainPointerDown);
-      scrollElement.removeEventListener("pointermove", handleMainPointerMove);
-      scrollElement.removeEventListener("pointerup", handleMainPointerEnd);
-      scrollElement.removeEventListener("pointercancel", handleMainPointerEnd);
-    };
-  }, [handleSelectionPointerDown, handleSelectionPointerEnd, handleSelectionPointerMove, scrollElement, selectionEnabled]);
-
   const copyText = async (value: string, successMessage: string) => {
     try {
       await navigator.clipboard.writeText(value);
@@ -1402,6 +1125,7 @@ export const GalleryWorkspace = ({
         ) : null}
         {error && (images.length > 0 || isTrashView || dualFolderMode || variantMode) ? <div className="ue-inline-error">{error}</div> : null}
 
+        <ErrorBoundary name="GalleryMainStage">
         <Suspense fallback={<div className="ue-gallery-state"><div className="ue-loading-orb" /><p>{t("galleryLoading")}</p></div>}>
         {dualFolderMode && !isTrashView ? (
           <DualFolderWorkspace
@@ -1565,6 +1289,7 @@ export const GalleryWorkspace = ({
           />
         )}
         </Suspense>
+        </ErrorBoundary>
 
       </section>
 
@@ -1601,223 +1326,40 @@ export const GalleryWorkspace = ({
         <BoardShareModal open board={shareBoard} onClose={() => setShareBoardId("")} />
       </Suspense> : null}
 
-      {contextMenu ? (
-        <FloatingLayerPortal>
-          <div
-            className="ue-context-menu ue-context-menu--gallery"
-            style={{ top: contextMenu.y, left: contextMenu.x }}
-            onClick={(event) => event.stopPropagation()}
-            onContextMenu={(event) => event.preventDefault()}
-          >
-            <div className="ue-context-menu-head">
-              <strong title={contextMenu.image.filename}>{contextMenu.image.filename}</strong>
-              <span>{formatFileSize(contextMenu.image.size)}</span>
-            </div>
-            <div className="ue-context-menu-grid">
-              <button
-                className="ue-context-menu-item"
-                onClick={() => {
-                  openActiveDetail(contextMenu.image);
-                  setContextMenu(null);
-                }}
-              >
-                <ImageIcon size={14} />
-                <span>{t("galleryInspect")}</span>
-              </button>
-              <button
-                className="ue-context-menu-item"
-                onClick={() => {
-                  handleImageSelectionClick(contextMenu.image.relative_path, { ctrlKey: true, metaKey: false, shiftKey: false });
-                  setContextMenu(null);
-                }}
-              >
-                {pageSelectedPaths.includes(contextMenu.image.relative_path) ? <CheckSquare size={14} /> : <Square size={14} />}
-                <span>{pageSelectedPaths.includes(contextMenu.image.relative_path) ? t("galleryDeselectImage") : t("gallerySelectImage")}</span>
-              </button>
-              <button
-                className="ue-context-menu-item"
-                onClick={() => {
-                  void handleTogglePin(contextMenu.image);
-                  setContextMenu(null);
-                }}
-              >
-                <Pin size={14} fill={contextMenu.image.pinned ? "currentColor" : "none"} />
-                <span>{contextMenu.image.pinned ? t("galleryUnpin") : t("galleryPin")}</span>
-              </button>
-              <button
-                className="ue-context-menu-item"
-                onClick={() => {
-                  setBoardPickerPaths(
-                    pageSelectedPaths.includes(contextMenu.image.relative_path) && pageSelectedPaths.length > 1
-                      ? pageSelectedPaths
-                      : [contextMenu.image.relative_path],
-                  );
-                  setContextMenu(null);
-                }}
-              >
-                <FolderPlus size={14} />
-                <span>{t("bulkAddToBoard")}</span>
-              </button>
-            </div>
-            <div className="ue-context-menu-section">
-              <button
-                className="ue-context-menu-item"
-                onClick={() => {
-                  void onOpenWorkflow(contextMenu.image);
-                  setContextMenu(null);
-                }}
-              >
-                <Send size={14} />
-                <span>{t("modalOpenWorkflow")}</span>
-              </button>
-              <button
-                className="ue-context-menu-item"
-                onClick={() => {
-                  void onApplyLoraStack(contextMenu.image);
-                  setContextMenu(null);
-                }}
-              >
-                <Layers size={14} />
-                <span>{t("loraStackApply")}</span>
-              </button>
-              <button
-                className="ue-context-menu-item"
-                onClick={() => {
-                  setMetadataViewerImage(contextMenu.image);
-                  setContextMenu(null);
-                }}
-              >
-                <FileJson size={14} />
-                <span>{t("metadataView")}</span>
-              </button>
-            </div>
-            <div className="ue-context-menu-grid ue-context-menu-grid--copy">
-              <button
-                className="ue-context-menu-item"
-                onClick={() => {
-                  void copyPositivePrompt(contextMenu.image);
-                  setContextMenu(null);
-                }}
-              >
-                <ClipboardCopy size={14} />
-                <span>{t("metadataCopyPositive")}</span>
-              </button>
-              <button
-                className="ue-context-menu-item"
-                onClick={() => {
-                  void copyImageFile(contextMenu.image);
-                  setContextMenu(null);
-                }}
-              >
-                <CheckSquare size={14} />
-                <span>{t("contextCopyImage")}</span>
-              </button>
-              <button
-                className="ue-context-menu-item"
-                onClick={() => {
-                  void copyText(contextMenu.image.filename, t("contextCopyFilenameSuccess"));
-                  setContextMenu(null);
-                }}
-              >
-                <Tag size={14} />
-                <span>{t("contextCopyFilename")}</span>
-              </button>
-              <button
-                className="ue-context-menu-item"
-                onClick={() => {
-                  void copyText(contextMenu.image.relative_path, t("contextCopyPathSuccess"));
-                  setContextMenu(null);
-                }}
-              >
-                <FolderIcon size={14} />
-                <span>{t("contextCopyPath")}</span>
-              </button>
-              <button
-                className="ue-context-menu-item"
-                onClick={() => {
-                  window.open(getAbsoluteImageUrl(contextMenu.image), "_blank", "noopener,noreferrer");
-                  setContextMenu(null);
-                }}
-              >
-                <ExternalLink size={14} />
-                <span>{t("modalOpenFull")}</span>
-              </button>
-            </div>
-            <button
-              className="ue-context-menu-item ue-context-menu-item--danger"
-              onClick={() => {
-                if (pageSelectedPaths.includes(contextMenu.image.relative_path) && pageSelectedPaths.length > 1) {
-                  void handleBatchDelete();
-                } else {
-                  void handleContextDelete(contextMenu.image);
-                }
-                setContextMenu(null);
-              }}
-            >
-              <Trash2 size={14} />
-              <span>{pageSelectedPaths.includes(contextMenu.image.relative_path) && pageSelectedPaths.length > 1 ? t("bulkDelete") : t("commonDelete")}</span>
-            </button>
-          </div>
-        </FloatingLayerPortal>
-      ) : null}
+      <GalleryContextMenu
+        contextMenu={contextMenu}
+        trashContextMenu={trashContextMenu}
+        pageSelectedPaths={pageSelectedPaths}
+        onCloseImageMenu={() => setContextMenu(null)}
+        onCloseTrashMenu={() => setTrashContextMenu(null)}
+        onInspectImage={openActiveDetail}
+        onToggleSelect={(key) => handleImageSelectionClick(key, { ctrlKey: true, metaKey: false, shiftKey: false })}
+        onTogglePin={handleTogglePin}
+        onAddToBoard={setBoardPickerPaths}
+        onOpenWorkflow={onOpenWorkflow}
+        onApplyLoraStack={onApplyLoraStack}
+        onOpenMetadata={setMetadataViewerImage}
+        onCopyPositivePrompt={copyPositivePrompt}
+        onCopyImageFile={copyImageFile}
+        onCopyText={copyText}
+        getAbsoluteImageUrl={getAbsoluteImageUrl}
+        onDeleteImage={handleContextDelete}
+        onBatchDelete={handleBatchDelete}
+        onRestoreTrashItem={onRestoreTrashItem}
+        onRestoreSelectedTrash={handleRestoreSelectedTrash}
+        onPurgeTrashItem={onPurgeTrashItem}
+        onPurgeSelectedTrash={handlePurgeSelectedTrash}
+      />
 
       {metadataViewerImage ? (
-        <Suspense fallback={null}>
-          <MetadataViewerModal image={metadataViewerImage} onClose={() => setMetadataViewerImage(null)} />
-        </Suspense>
+        <ErrorBoundary name="MetadataViewerModal" onReset={() => setMetadataViewerImage(null)}>
+          <Suspense fallback={null}>
+            <MetadataViewerModal image={metadataViewerImage} onClose={() => setMetadataViewerImage(null)} />
+          </Suspense>
+        </ErrorBoundary>
       ) : null}
 
-      {trashContextMenu ? (
-        <FloatingLayerPortal>
-          <div
-            className="ue-context-menu"
-            style={{ top: trashContextMenu.y, left: trashContextMenu.x }}
-            onClick={(event) => event.stopPropagation()}
-            onContextMenu={(event) => event.preventDefault()}
-          >
-            <button
-              className="ue-context-menu-item"
-              onClick={() => {
-                handleImageSelectionClick(trashContextMenu.item.id, { ctrlKey: true, metaKey: false, shiftKey: false });
-                setTrashContextMenu(null);
-              }}
-            >
-              {pageSelectedPaths.includes(trashContextMenu.item.id) ? <CheckSquare size={14} /> : <Square size={14} />}
-              <span>{pageSelectedPaths.includes(trashContextMenu.item.id) ? t("galleryDeselectImage") : t("gallerySelectImage")}</span>
-            </button>
-            <button
-              className="ue-context-menu-item"
-              onClick={() => {
-                if (pageSelectedPaths.includes(trashContextMenu.item.id) && pageSelectedPaths.length > 1) {
-                  void handleRestoreSelectedTrash();
-                } else {
-                  void onRestoreTrashItem(trashContextMenu.item.id);
-                }
-                setTrashContextMenu(null);
-              }}
-            >
-              <RotateCcw size={14} />
-              <span>{pageSelectedPaths.includes(trashContextMenu.item.id) && pageSelectedPaths.length > 1 ? t("trashRestoreSelected") : t("trashRestore")}</span>
-            </button>
-            <button
-              className="ue-context-menu-item ue-context-menu-item--danger"
-              onClick={() => {
-                if (pageSelectedPaths.includes(trashContextMenu.item.id) && pageSelectedPaths.length > 1) {
-                  void handlePurgeSelectedTrash();
-                } else {
-                  void onPurgeTrashItem(trashContextMenu.item.id);
-                }
-                setTrashContextMenu(null);
-              }}
-            >
-              <Trash2 size={14} />
-              <span>{pageSelectedPaths.includes(trashContextMenu.item.id) && pageSelectedPaths.length > 1 ? t("trashDeleteSelectedForever") : t("trashDeleteForever")}</span>
-            </button>
-          </div>
-        </FloatingLayerPortal>
-      ) : null}
-
-      {showImageSearch && !isTrashView ? <Suspense fallback={null}><ImageSearchModal initialFile={imageSearchFile} onClose={closeImageSearch} onOpenDetail={onOpenDetail}
+      {showImageSearch && !isTrashView ? <ErrorBoundary name="ImageSearchModal" onReset={closeImageSearch}><Suspense fallback={null}><ImageSearchModal initialFile={imageSearchFile} onClose={closeImageSearch} onOpenDetail={onOpenDetail}
         suspended={imageDetailOpen || searchLocated}
         onLocate={(image) => {
           locateController.current?.abort();
@@ -1853,7 +1395,7 @@ export const GalleryWorkspace = ({
               setLocateTarget({ path: target.relative_path, index: target.index }); setSearchLocated(true);
             } catch (error) { if (!controller.signal.aborted) notify(error instanceof Error ? error.message : t("imageSearchLocateFailed"), "error"); }
           })();
-        }} /></Suspense> : null}
+        }} /></Suspense></ErrorBoundary> : null}
       {showBackToTop ? (
         <button
           className="ue-scrolltop-btn"

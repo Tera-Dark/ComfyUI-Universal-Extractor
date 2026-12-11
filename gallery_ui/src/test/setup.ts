@@ -1,6 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, beforeAll } from "vitest";
+import { loadLocaleDictionary } from "../i18n/translations";
+
+beforeAll(async () => {
+  await loadLocaleDictionary("en");
+});
 
 class TestResizeObserver {
   observe() {}

@@ -1,16 +1,13 @@
 from __future__ import annotations
 
+import importlib.util
 import json
 
-try:
-    from PIL import Image
-
-    HAS_PIL = True
-except ImportError:
-    HAS_PIL = False
-    print("[Universal Extractor] Warning: Pillow not found, metadata extraction disabled.")
-
 from .image_safety import DecompressionBombError, guarded_image_open
+
+HAS_PIL = importlib.util.find_spec("PIL.Image") is not None
+if not HAS_PIL:
+    print("[Universal Extractor] Warning: Pillow not found, metadata extraction disabled.")
 
 EXIF_USER_COMMENT_TAG = 37510
 

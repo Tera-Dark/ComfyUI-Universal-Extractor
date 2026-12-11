@@ -2,14 +2,13 @@
 from __future__ import annotations
 
 import os
-import json
 import time
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from threading import RLock
 from threading import BoundedSemaphore
 
-from .jobs import JobScheduler, checkpoint, CURRENT_JOB
+from .jobs import JobScheduler, CURRENT_JOB
 
 from .catalog import Catalog, CatalogUnavailable
 from .media import ImageProcessor
@@ -110,7 +109,6 @@ class GalleryRuntime:
             yield
 
     async def prepare_index(self, scope="", force=False):
-        import asyncio
         from .execution import await_task, execute
         env = self.env
         def ready():

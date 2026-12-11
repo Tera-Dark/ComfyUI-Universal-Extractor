@@ -2,16 +2,9 @@
 from __future__ import annotations
 
 import os
-import json
 import uuid
 import time
 import shutil
-import sqlite3
-import hashlib
-import colorsys
-from threading import Lock, BoundedSemaphore
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
 from typing import Any
 from .catalog import source_namespace
 from .environment import SOURCE_SNAPSHOT
@@ -63,7 +56,6 @@ def add_trash_item(env,
 
 def list_trash_items(env) -> list[dict[str, Any]]:
     trash_state = env.load_trash_state()
-    output_dir = env.get_output_dir()
     items = []
     for item in trash_state.get("items", []):
         storage_path = item.get("storage_path", "")
@@ -416,13 +408,20 @@ def rename_image(env, relative_path: str, new_filename: str) -> dict:
 
     categories = env._execute_image_moves({normalized: target_relative}, [(full_path, target_full_path)])
     state = env.get_image_state(target_relative)
-    url, subfolder = env.build_view_url(target_relative)
     stat = os.stat(target_full_path)
+    identity = env.get_asset_identity(target_relative)
+    version = env.build_media_version_from_stat(
+        stat,
+        asset_id=identity.get("asset_id", ""),
+        content_revision=identity.get("content_revision", 1),
+    )
+    url, subfolder = env.build_view_url(target_relative, version=version)
 
     return {
         "ok": True,
         "image": {
-            "asset_id": env.get_asset_identity(target_relative)["asset_id"],
+            "asset_id": identity["asset_id"],
+            "content_revision": identity.get("content_revision", 1),
             "filename": os.path.basename(target_source_relative),
             "relative_path": target_relative,
             "source_id": source_id,
@@ -433,7 +432,7 @@ def rename_image(env, relative_path: str, new_filename: str) -> dict:
             "subfolder": subfolder,
             "url": url,
             "original_url": url,
-            "thumb_url": env.build_thumb_url(target_relative),
+            "thumb_url": env.build_thumb_url(target_relative, version=version),
             "size": stat.st_size,
             "created_at": int(stat.st_ctime),
             **state,

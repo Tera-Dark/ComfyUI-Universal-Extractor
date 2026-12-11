@@ -3,15 +3,7 @@ from __future__ import annotations
 
 import os
 import json
-import uuid
-import time
 import shutil
-import sqlite3
-import hashlib
-import colorsys
-from threading import Lock, BoundedSemaphore
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
 from typing import Any
 from .environment import SOURCE_SNAPSHOT
 from .execution import QUERY_ONLY, DEFER_INDEX_REFRESH
@@ -392,7 +384,38 @@ def resolve_image_path(env, relative_path: str) -> tuple[str, str]:
     return source_path, full_path
 
 
-def build_view_url(env, relative_path: str) -> tuple[str, str]:
+def build_media_version(
+    *,
+    asset_id: str = "",
+    content_revision: int = 0,
+    file_mtime_ns: int = 0,
+    modified_at: int = 0,
+    size: int = 0,
+) -> str:
+    mtime_part = int(file_mtime_ns or 0) or int(modified_at or 0)
+    size_part = int(size or 0)
+    parts: list[str] = []
+    if asset_id:
+        parts.append(f"{asset_id}:{int(content_revision or 1)}")
+        if mtime_part or size_part:
+            parts.append(f"{mtime_part}:{size_part}")
+        return ":".join(parts)
+    if mtime_part or size_part:
+        return f"{mtime_part}:{size_part}"
+    return ""
+
+
+def build_media_version_from_stat(stat_result, *, asset_id: str = "", content_revision: int = 0) -> str:
+    return build_media_version(
+        asset_id=asset_id,
+        content_revision=content_revision,
+        file_mtime_ns=getattr(stat_result, "st_mtime_ns", 0),
+        modified_at=int(getattr(stat_result, "st_mtime", 0)),
+        size=getattr(stat_result, "st_size", 0),
+    )
+
+
+def build_view_url(env, relative_path: str, version: str = "") -> tuple[str, str]:
     import urllib.parse
 
     source_id, source_relative_path = env.parse_image_ref(relative_path)
@@ -400,21 +423,29 @@ def build_view_url(env, relative_path: str) -> tuple[str, str]:
     filename = os.path.basename(source_relative_path)
     subfolder = env.to_posix(os.path.dirname(source_relative_path)).strip(".")
     if source_id != env.DEFAULT_OUTPUT_SOURCE_ID:
-        params = urllib.parse.urlencode({"relative_path": image_ref})
+        query: dict[str, str] = {"relative_path": image_ref}
+        if version:
+            query["v"] = str(version)
+        params = urllib.parse.urlencode(query)
         return f"/universal_gallery/api/image-file?{params}", subfolder
 
     params: dict[str, str] = {"filename": filename, "type": "output"}
     if subfolder:
         params["subfolder"] = subfolder
+    if version:
+        params["v"] = str(version)
     return f"/view?{urllib.parse.urlencode(params)}", subfolder
 
 
-def build_thumb_url(env, relative_path: str) -> str:
+def build_thumb_url(env, relative_path: str, version: str = "") -> str:
     import urllib.parse
 
     source_id, source_relative_path = env.parse_image_ref(relative_path)
     image_ref = env.make_image_ref(source_id, source_relative_path)
-    params = urllib.parse.urlencode({"relative_path": image_ref, "size": str(env.THUMB_SIZE)})
+    query: dict[str, str] = {"relative_path": image_ref, "size": str(env.THUMB_SIZE)}
+    if version:
+        query["v"] = str(version)
+    params = urllib.parse.urlencode(query)
     return f"/universal_gallery/api/thumb?{params}"
 
 

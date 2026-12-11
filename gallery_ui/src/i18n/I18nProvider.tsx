@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type { WorkspaceTab } from "../types/universal-gallery";
-import { translations, type Locale } from "./translations";
+import { loadLocaleDictionary, translations, type Locale, type TranslationDictionary } from "./translations";
 
 interface TranslateOptions {
   version?: string;
@@ -52,11 +52,27 @@ export const I18nProvider = ({ children }: { children: ReactNode }) => {
       return stored === "en" || stored === "zh-CN" ? stored : "zh-CN";
     } catch { return "zh-CN"; }
   });
+  const [enDictionary, setEnDictionary] = useState<TranslationDictionary>(() => translations.en);
 
   useEffect(() => {
     document.documentElement.lang = locale;
     try { window.localStorage.setItem(STORAGE_KEY, locale); } catch { /* Private mode: keep in-memory language. */ }
   }, [locale]);
+
+  useEffect(() => {
+    if (locale !== "en" || Object.keys(enDictionary).length > 0) {
+      return;
+    }
+    let cancelled = false;
+    void loadLocaleDictionary("en").then((loaded) => {
+      if (!cancelled) {
+        setEnDictionary(loaded);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [enDictionary, locale]);
 
   useEffect(() => {
     const sync = (event: StorageEvent) => {
@@ -71,8 +87,8 @@ export const I18nProvider = ({ children }: { children: ReactNode }) => {
       locale,
       setLocale,
       t: (key, options) => {
-        const dictionary = translations[locale];
-        const entry = dictionary[key] ?? translations.en[key];
+        const dictionary = locale === "en" && Object.keys(enDictionary).length > 0 ? enDictionary : translations["zh-CN"];
+        const entry = dictionary[key] ?? translations["zh-CN"][key] ?? enDictionary[key];
         if (!entry) {
           return key;
         }
@@ -85,7 +101,7 @@ export const I18nProvider = ({ children }: { children: ReactNode }) => {
         return entry[tab] ?? key;
       },
     }),
-    [locale],
+    [enDictionary, locale],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

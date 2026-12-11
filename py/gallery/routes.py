@@ -2,22 +2,69 @@ from __future__ import annotations
 
 import asyncio
 import os
-import traceback
 from pathlib import Path
-from urllib.parse import urlparse
 
 from aiohttp import web
 
 from ..constants import GALLERY_INDEX_FILE, GALLERY_UI_DIR, IMPORT_IMAGE_SUBFOLDER, TRASH_DIR
-from ..paths import build_relative_display, get_comfy_base_dir, get_output_dir
-from .update_checker import check_update_status
-from .update_checker import _read_current_version
+from .update_checker import check_update_status, _read_current_version
 from .release_notes import installed_release_notes
-from .execution import await_task, execute, run_upload_task as _run_upload_task
-from .catalog import CatalogUnavailable
-from .jobs import QueueFull
+from .execution import execute
 from .uploads import UploadSession, recover_uploads
 from . import service as gallery_service
+from .routes_common import (
+    GALLERY_SECURITY_HEADERS,
+    MAX_IMPORT_FILE_BYTES,
+    MAX_IMPORT_FILE_COUNT,
+    MAX_IMPORT_TOTAL_BYTES,
+    MAX_LIBRARY_ENTRY_LIMIT,
+    MAX_LIBRARY_IMPORT_BYTES,
+    MAX_LIBRARY_SEARCH_LIMIT,
+    _bad_request,
+    _fallback_color_index_status,
+    _fallback_gallery_context,
+    _fallback_image_page,
+    _fallback_source_diagnostics,
+    _fallback_sources,
+    _gallery_headers,
+    _guarded,
+    _is_same_origin_request,
+    _log_gallery_startup_error,
+    _parse_float,
+    _parse_int,
+    _payload_too_large,
+    _safe_add_route,
+    _safe_add_static,
+    _safe_call,
+    _same_origin_url,
+    _short_error,
+    run_gallery_task,
+    run_upload_task,
+)
+from .routes_libraries import (
+    api_delete_library,
+    api_delete_library_entry,
+    api_generate_artist_string,
+    api_get_library,
+    api_get_library_entries,
+    api_get_library_raw,
+    api_import_library,
+    api_list_libraries,
+    api_save_library,
+    api_search_library_artists,
+    api_upsert_library_entry,
+)
+from .routes_folders_sources import (
+    api_create_folder,
+    api_delete_folder,
+    api_delete_gallery_source,
+    api_diagnose_gallery_sources,
+    api_list_gallery_sources,
+    api_merge_folder,
+    api_rename_folder,
+    api_save_gallery_source,
+    api_test_gallery_source_path,
+)
 from .service import (
     LibraryValidationError,
     batch_update_images,
@@ -45,6 +92,7 @@ from .service import (
     get_library_entries_page,
     get_library_raw_text,
     get_thumbnail_path,
+    get_trash_thumbnail_path,
     get_trash_item,
     import_library_data,
     list_images,
@@ -76,253 +124,6 @@ from .service import (
     update_library_entry,
     delete_library_entry,
 )
-
-
-_WRITE_TASKS = {
-    "get_import_target_for_filename", "build_import_result", "persist_image_state", "batch_update_images",
-    "rename_image", "batch_rename_images", "move_images", "delete_images", "create_folder", "delete_folder",
-    "merge_folder", "rename_folder", "restore_trash_item", "purge_trash_item", "save_gallery_source",
-    "delete_gallery_source", "save_library", "delete_library", "import_library_data", "create_library_entry",
-    "update_library_entry", "delete_library_entry", "create_gallery_board", "update_gallery_board",
-    "delete_gallery_board", "update_board_images",
-}
-_INDEX_READS = {"get_gallery_context", "list_images_page", "list_boards", "list_variant_groups", "get_variant_group_images", "prewarm_image_fingerprints", "get_image_metadata"}
-
-
-async def run_gallery_task(function, *args, **kwargs):
-    runtime = gallery_service.get_runtime()
-    name = getattr(getattr(function, "func", function), "__name__", "")
-    if name in _INDEX_READS:
-        await runtime.prepare_index(kwargs.get("subfolder", ""), kwargs.pop("force_refresh", False))
-    if name == "prewarm_image_fingerprints":
-        job = runtime.enqueue_fingerprints(kwargs)
-        return await await_task(runtime.get_jobs().future(job["id"]))
-    if name in {"list_variant_groups", "get_variant_group_images"}:
-        allowed = {"search", "category", "subfolder", "board_id", "date_from", "date_to", "favorites_only", "color_family"}
-        job = runtime.enqueue_fingerprints({key: value for key, value in kwargs.items() if key in allowed})
-        await await_task(runtime.get_jobs().future(job["id"]))
-        return await execute(runtime, function, *args, **kwargs)
-    lane = "write" if name in _WRITE_TASKS else "scan" if name == "get_image_freshness" else "analysis" if name in {"list_variant_groups", "get_variant_group_images", "get_image_metadata"} else "read"
-    result = await execute(runtime, function, *args, lane=lane, **kwargs)
-    if lane == "write" and runtime.env.IMAGE_INDEX_CACHE.get("dirty"):
-        await runtime.prepare_index()
-        if isinstance(result, dict) and "subfolders" in result:
-            result["subfolders"] = await execute(runtime, gallery_service.collect_subfolders, gallery_service.get_output_dir())
-    return result
-
-
-async def run_upload_task(function, *args):
-    return await _run_upload_task(function, *args, runtime=gallery_service.get_runtime())
-
-
-def _env_int(name: str, default: int) -> int:
-    try:
-        return max(1, int(os.environ.get(name, default)))
-    except (TypeError, ValueError):
-        return default
-
-
-MAX_IMPORT_FILE_BYTES = _env_int("UNIVERSAL_EXTRACTOR_MAX_IMPORT_FILE_BYTES", 100 * 1024 * 1024)
-MAX_IMPORT_TOTAL_BYTES = _env_int("UNIVERSAL_EXTRACTOR_MAX_IMPORT_TOTAL_BYTES", 500 * 1024 * 1024)
-MAX_IMPORT_FILE_COUNT = _env_int("UNIVERSAL_EXTRACTOR_MAX_IMPORT_FILE_COUNT", 100)
-MAX_LIBRARY_IMPORT_BYTES = _env_int("UNIVERSAL_EXTRACTOR_MAX_LIBRARY_IMPORT_BYTES", 25 * 1024 * 1024)
-MAX_LIBRARY_ENTRY_LIMIT = _env_int("UNIVERSAL_EXTRACTOR_MAX_LIBRARY_ENTRY_LIMIT", 500)
-MAX_LIBRARY_SEARCH_LIMIT = _env_int("UNIVERSAL_EXTRACTOR_MAX_LIBRARY_SEARCH_LIMIT", 200)
-GALLERY_SECURITY_HEADERS = {
-    "X-Content-Type-Options": "nosniff",
-    "Content-Security-Policy": "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
-}
-
-
-def _bad_request(message: str) -> web.Response:
-    return web.json_response({"error": message}, status=400)
-
-
-def _payload_too_large(message: str) -> web.Response:
-    return web.json_response({"error": message}, status=413)
-
-
-def _gallery_headers(extra: dict[str, str] | None = None) -> dict[str, str]:
-    return {**GALLERY_SECURITY_HEADERS, **(extra or {})}
-
-
-def _same_origin_url(value: str, request: web.Request) -> bool:
-    parsed = urlparse(value)
-    if not parsed.scheme or not parsed.netloc:
-        return False
-    # Compare host/port: TLS may terminate at a reverse proxy. This is a CSRF
-    # check, not authentication. Do not trust arbitrary forwarded headers here.
-    return parsed.scheme.lower() in {"http", "https"} and parsed.netloc.lower() == request.host.lower()
-
-
-def _is_same_origin_request(request: web.Request) -> bool:
-    sec_fetch_site = request.headers.get("Sec-Fetch-Site", "").strip().lower()
-    if sec_fetch_site and sec_fetch_site not in {"same-origin", "none"}:
-        return False
-
-    origin = request.headers.get("Origin", "").strip()
-    if origin and not _same_origin_url(origin, request):
-        return False
-
-    referer = request.headers.get("Referer", "").strip()
-    if referer and not _same_origin_url(referer, request):
-        return False
-
-    return True
-
-
-def _guarded(handler):
-    async def wrapped(request: web.Request):
-        if not _is_same_origin_request(request):
-            return web.json_response({"error": "same-origin request required"}, status=403)
-        try:
-            if request.can_read_body and request.content_type == "application/json":
-                payload = await request.json()
-                if not isinstance(payload, dict):
-                    return _bad_request("json body must be an object")
-                paths = payload.get("relative_paths")
-                if paths is not None and (not isinstance(paths, list) or len(paths) > 2000
-                        or any(not isinstance(path, str) or len(path) > 4096 for path in paths)):
-                    return _bad_request("relative_paths must contain at most 2000 path strings")
-            return await handler(request)
-        except web.HTTPException:
-            raise
-        except (CatalogUnavailable, QueueFull) as error:
-            return web.json_response({"error": str(error)}, status=503, headers={"Retry-After": "2"})
-        except FileNotFoundError as error:
-            return web.json_response({"error": str(error)}, status=404)
-        except (ValueError, TypeError) as error:
-            return _bad_request(str(error))
-        except FileExistsError as error:
-            return web.json_response({"error": str(error)}, status=409)
-        except (OSError, RuntimeError) as error:
-            traceback.print_exc()
-            return web.json_response({"error": str(error)}, status=500)
-
-    wrapped.__name__ = getattr(handler, "__name__", "wrapped")
-    return wrapped
-
-
-def _parse_int(value, field: str, default: int, min_value: int | None = None, max_value: int | None = None) -> int:
-    if value in (None, ""):
-        parsed = default
-    else:
-        try:
-            parsed = int(value)
-        except (TypeError, ValueError) as error:
-            raise ValueError(f"{field} must be an integer") from error
-
-    if min_value is not None:
-        parsed = max(min_value, parsed)
-    if max_value is not None:
-        parsed = min(max_value, parsed)
-    return parsed
-
-
-def _parse_float(value, field: str, default: float) -> float:
-    if value in (None, ""):
-        return default
-    try:
-        return float(value)
-    except (TypeError, ValueError) as error:
-        raise ValueError(f"{field} must be a number") from error
-
-
-def _safe_add_route(router, method: str, path: str, handler):
-    try:
-        route_handler = _guarded(handler) if path.startswith("/universal_gallery/api/") else handler
-        getattr(router, f"add_{method.lower()}")(path, route_handler)
-    except Exception as error:
-        print(f"[Universal Extractor] Skipping duplicate/conflicting route {method.upper()} {path}: {error}")
-
-
-def _safe_add_static(router, prefix: str, path: str):
-    try:
-        router.add_static(prefix, path, show_index=False)
-    except Exception as error:
-        print(f"[Universal Extractor] Skipping duplicate/conflicting static route {prefix} -> {path}: {error}")
-
-
-def _short_error(error: BaseException) -> str:
-    message = str(error).strip()
-    return message or error.__class__.__name__
-
-
-def _log_gallery_startup_error(endpoint: str, error: BaseException):
-    print(f"[Universal Extractor] Gallery {endpoint} failed; returning diagnostic fallback: {_short_error(error)}")
-    traceback.print_exception(type(error), error, error.__traceback__)
-
-
-def _safe_call(default, func, *args, **kwargs):
-    try:
-        return func(*args, **kwargs)
-    except Exception:
-        return default
-
-
-def _fallback_color_index_status() -> dict:
-    return _safe_call(
-        {
-            "running": False,
-            "queued": 0,
-            "total": 0,
-            "indexed": 0,
-            "missing": 0,
-            "complete": False,
-            "version": "",
-            "target_version": "",
-            "threshold": 0.25,
-        },
-        get_color_index_status,
-    )
-
-
-def _fallback_source_diagnostics() -> list[dict]:
-    diagnostics = _safe_call({"sources": []}, diagnose_gallery_sources)
-    sources = diagnostics.get("sources", []) if isinstance(diagnostics, dict) else []
-    return sources if isinstance(sources, list) else []
-
-
-def _fallback_sources() -> list[dict]:
-    sources = _safe_call([], list_gallery_sources)
-    return sources if isinstance(sources, list) else []
-
-
-def _fallback_gallery_context(error: BaseException) -> dict:
-    output_dir = _safe_call("", get_output_dir)
-    base_dir = _safe_call("", get_comfy_base_dir)
-    import_dir = os.path.join(output_dir, IMPORT_IMAGE_SUBFOLDER) if output_dir else ""
-    sources = _fallback_sources()
-    return {
-        "base_dir": base_dir,
-        "output_dir_absolute": output_dir,
-        "output_dir_relative": build_relative_display(output_dir, base_dir) if output_dir and base_dir else "",
-        "import_image_subfolder": IMPORT_IMAGE_SUBFOLDER,
-        "import_image_target_relative": build_relative_display(import_dir, base_dir) if import_dir and base_dir else "",
-        "categories": [],
-        "subfolders": [],
-        "subfolder_details": [],
-        "move_targets": [],
-        "sources": sources,
-        "active_source_count": sum(1 for source in sources if source.get("enabled") and source.get("exists")),
-        "pinned_count": 0,
-        "color_index_status": _fallback_color_index_status(),
-        "boards": [],
-        "index_error": _short_error(error),
-        "diagnostics": _fallback_source_diagnostics(),
-    }
-
-
-def _fallback_image_page(page: int, limit: int, error: BaseException) -> dict:
-    return {
-        "images": [],
-        "total": 0,
-        "page": page,
-        "limit": limit,
-        "color_index_status": _fallback_color_index_status(),
-        "index_error": _short_error(error),
-        "diagnostics": _fallback_source_diagnostics(),
-    }
 
 
 async def serve_gallery_index(_request: web.Request) -> web.StreamResponse:
@@ -542,9 +343,10 @@ async def api_thumbnail(request: web.Request) -> web.StreamResponse:
     except (RuntimeError, ValueError) as error:
         return web.json_response({"error": str(error)}, status=400)
 
+    is_versioned = bool((request.query.get("v") or "").strip() or (request.query.get("content_version") or "").strip())
     return web.FileResponse(
         Path(thumb_path),
-        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        headers={"Cache-Control": "public, max-age=31536000, immutable" if is_versioned else "no-cache"},
     )
 
 
@@ -589,7 +391,11 @@ async def api_image_file(request: web.Request) -> web.StreamResponse:
     if not os.path.exists(full_path):
         return web.json_response({"error": "not found"}, status=404)
 
-    return web.FileResponse(Path(full_path))
+    is_versioned = bool((request.query.get("v") or "").strip() or (request.query.get("content_version") or "").strip())
+    return web.FileResponse(
+        Path(full_path),
+        headers={"Cache-Control": "public, max-age=31536000, immutable" if is_versioned else "no-cache"},
+    )
 
 
 async def api_list_trash(_request: web.Request) -> web.Response:
@@ -611,7 +417,18 @@ async def api_trash_file(request: web.Request) -> web.StreamResponse:
         return web.Response(status=404)
 
     if request.query.get("thumb", "").lower() in {"1", "true", "yes"}:
-        return web.FileResponse(storage_path)
+        try:
+            size = _parse_int(request.query.get("size"), "size", 480, min_value=64, max_value=1024)
+        except ValueError as error:
+            return _bad_request(str(error))
+        thumb_path = await execute(
+            gallery_service.get_runtime(),
+            get_trash_thumbnail_path,
+            str(storage_path),
+            size,
+            lane="thumb",
+        )
+        return web.FileResponse(Path(thumb_path), headers={"Cache-Control": "public, max-age=86400"})
 
     return web.FileResponse(storage_path)
 
@@ -894,312 +711,6 @@ async def api_batch_rename_images(request: web.Request) -> web.Response:
         return web.json_response({"error": str(error)}, status=409)
     except ValueError as error:
         return web.json_response({"error": str(error)}, status=400)
-
-
-async def api_list_libraries(_request: web.Request) -> web.Response:
-    return web.json_response({"libraries": await run_gallery_task(list_libraries)})
-
-
-async def api_get_library(request: web.Request) -> web.Response:
-    name = request.query.get("name", "")
-    if not name:
-        return web.json_response({"error": "name required"}, status=400)
-    library = await run_gallery_task(get_library, name)
-    return web.json_response({"name": name, "data": library})
-
-
-async def api_get_library_entries(request: web.Request) -> web.Response:
-    name = request.query.get("name", "")
-    if not name:
-        return web.json_response({"error": "name required"}, status=400)
-
-    search = request.query.get("search", "")
-    try:
-        page = _parse_int(request.query.get("page"), "page", 1, min_value=1)
-        limit = _parse_int(request.query.get("limit"), "limit", 120, min_value=1, max_value=MAX_LIBRARY_ENTRY_LIMIT)
-    except ValueError as error:
-        return _bad_request(str(error))
-    return web.json_response(await run_gallery_task(get_library_entries_page, name, search=search, page=page, limit=limit))
-
-
-async def api_get_library_raw(request: web.Request) -> web.Response:
-    name = request.query.get("name", "")
-    if not name:
-        return web.json_response({"error": "name required"}, status=400)
-
-    try:
-        return web.json_response({"name": name, "text": await run_gallery_task(get_library_raw_text, name)})
-    except FileNotFoundError as error:
-        return web.json_response({"error": str(error)}, status=404)
-
-
-async def api_search_library_artists(request: web.Request) -> web.Response:
-    name = request.query.get("name", "")
-    if not name:
-        return web.json_response({"error": "name required"}, status=400)
-
-    query = request.query.get("query", "")
-    filter_mode = request.query.get("filter_mode", "none")
-    try:
-        post_threshold = _parse_int(request.query.get("post_threshold"), "post_threshold", 0)
-        limit = _parse_int(request.query.get("limit"), "limit", 12, min_value=1, max_value=MAX_LIBRARY_SEARCH_LIMIT)
-    except ValueError as error:
-        return _bad_request(str(error))
-    return web.json_response(
-        await run_gallery_task(search_library_artists,
-            name=name,
-            query=query,
-            filter_mode=filter_mode,
-            post_threshold=post_threshold,
-            limit=limit,
-        )
-    )
-
-
-async def api_generate_artist_string(request: web.Request) -> web.Response:
-    body = await request.json()
-    name = str(body.get("name", "")).strip()
-    if not name:
-        return web.json_response({"error": "name required"}, status=400)
-
-    try:
-        return web.json_response(
-            await run_gallery_task(generate_artist_string,
-                name=name,
-                query=str(body.get("query", "")),
-                count=_parse_int(body.get("count"), "count", 3, min_value=1, max_value=20),
-                mode=str(body.get("mode", "standard")),
-                preselected_names=body.get("preselected_names", []),
-                filter_mode=str(body.get("filter_mode", "none")),
-                post_threshold=_parse_int(body.get("post_threshold"), "post_threshold", 0, min_value=0),
-                creative_bracket_style=str(body.get("creative_bracket_style", "paren")),
-                creative_nest_levels=_parse_int(body.get("creative_nest_levels"), "creative_nest_levels", 0, min_value=0, max_value=8),
-                standard_weight_min=_parse_float(body.get("standard_weight_min"), "standard_weight_min", 0.5),
-                standard_weight_max=_parse_float(body.get("standard_weight_max"), "standard_weight_max", 1.5),
-                nai_weight_min=_parse_float(body.get("nai_weight_min"), "nai_weight_min", 0.5),
-                nai_weight_max=_parse_float(body.get("nai_weight_max"), "nai_weight_max", 1.5),
-                enable_custom_format=bool(body.get("enable_custom_format", False)),
-                custom_format_string=str(body.get("custom_format_string", "{name}")),
-            )
-        )
-    except (ValueError, TypeError) as error:
-        return web.json_response({"error": str(error)}, status=400)
-
-
-async def api_save_library(request: web.Request) -> web.Response:
-    body = await request.json()
-    name = body.get("name", "")
-    data = body.get("data")
-    if not name or data is None:
-        return web.json_response({"error": "name and data required"}, status=400)
-    try:
-        filename = await run_gallery_task(save_library, name, data)
-    except LibraryValidationError as error:
-        return web.json_response(
-            {"error": "validation failed", "validation_errors": error.issues},
-            status=400,
-        )
-    except ValueError as error:
-        return web.json_response({"error": str(error)}, status=400)
-    return web.json_response({"ok": True, "name": filename, "count": len(data)})
-
-
-async def api_import_library(request: web.Request) -> web.Response:
-    if request.content_length and request.content_length > MAX_LIBRARY_IMPORT_BYTES:
-        return _payload_too_large("library import payload too large")
-
-    reader = await request.multipart()
-    uploaded_name = ""
-    uploaded_bytes = b""
-    mode = "create"
-    target_name = ""
-    new_name = ""
-
-    while True:
-        part = await reader.next()
-        if part is None:
-            break
-
-        if getattr(part, "filename", None):
-            uploaded_name = str(part.filename)
-            chunks = bytearray()
-            while True:
-                chunk = await part.read_chunk()
-                if not chunk:
-                    break
-                chunks.extend(chunk)
-                if len(chunks) > MAX_LIBRARY_IMPORT_BYTES:
-                    return _payload_too_large("library import file too large")
-            uploaded_bytes = bytes(chunks)
-            continue
-
-        field_value = (await part.text()).strip()
-        if part.name == "mode":
-            mode = field_value or "create"
-        elif part.name == "target_name":
-            target_name = field_value
-        elif part.name == "new_name":
-            new_name = field_value
-
-    if not uploaded_name or not uploaded_bytes:
-        return web.json_response({"error": "library file required"}, status=400)
-
-    try:
-        result = await run_gallery_task(import_library_data,
-            source_filename=uploaded_name,
-            raw_payload=uploaded_bytes,
-            mode=mode,
-            target_name=target_name,
-            new_name=new_name,
-        )
-    except LibraryValidationError as error:
-        return web.json_response(
-            {"error": "validation failed", "validation_errors": error.issues},
-            status=400,
-        )
-    except FileNotFoundError as error:
-        return web.json_response({"error": str(error)}, status=404)
-    except ValueError as error:
-        return web.json_response({"error": str(error)}, status=400)
-
-    return web.json_response(result)
-
-
-async def api_upsert_library_entry(request: web.Request) -> web.Response:
-    body = await request.json()
-    name = str(body.get("name", "")).strip()
-    entry = body.get("entry")
-    if not name or not isinstance(entry, dict):
-        return web.json_response({"error": "name and entry required"}, status=400)
-
-    try:
-        if "index" in body and body.get("index") is not None:
-            result = await run_gallery_task(update_library_entry, name, int(body.get("index")), entry)
-        else:
-            result = await run_gallery_task(create_library_entry, name, entry)
-    except LibraryValidationError as error:
-        return web.json_response(
-            {"error": "validation failed", "validation_errors": error.issues},
-            status=400,
-        )
-    except (ValueError, IndexError) as error:
-        return web.json_response({"error": str(error)}, status=400)
-
-    return web.json_response(result)
-
-
-async def api_delete_library_entry(request: web.Request) -> web.Response:
-    body = await request.json()
-    name = str(body.get("name", "")).strip()
-    index = body.get("index")
-    if not name or index is None:
-        return web.json_response({"error": "name and index required"}, status=400)
-
-    try:
-        result = await run_gallery_task(delete_library_entry, name, int(index))
-    except (ValueError, IndexError) as error:
-        return web.json_response({"error": str(error)}, status=400)
-
-    return web.json_response(result)
-
-
-async def api_create_folder(request: web.Request) -> web.Response:
-    body = await request.json()
-    path = str(body.get("path", "")).strip()
-    try:
-        return web.json_response(await run_gallery_task(create_folder, path))
-    except FileNotFoundError as error:
-        return web.json_response({"error": str(error)}, status=404)
-    except ValueError as error:
-        return web.json_response({"error": str(error)}, status=400)
-
-
-async def api_delete_folder(request: web.Request) -> web.Response:
-    body = await request.json()
-    path = str(body.get("path", "")).strip()
-    try:
-        return web.json_response(await run_gallery_task(delete_folder, path))
-    except FileNotFoundError as error:
-        return web.json_response({"error": str(error)}, status=404)
-    except ValueError as error:
-        return web.json_response({"error": str(error)}, status=400)
-
-
-async def api_merge_folder(request: web.Request) -> web.Response:
-    body = await request.json()
-    source_path = str(body.get("source_path", "")).strip()
-    target_path = str(body.get("target_path", "")).strip()
-    try:
-        return web.json_response(await run_gallery_task(merge_folder, source_path, target_path))
-    except FileNotFoundError as error:
-        return web.json_response({"error": str(error)}, status=404)
-    except ValueError as error:
-        return web.json_response({"error": str(error)}, status=400)
-
-
-async def api_rename_folder(request: web.Request) -> web.Response:
-    body = await request.json()
-    source_path = str(body.get("source_path", "")).strip()
-    target_path = str(body.get("target_path", "")).strip()
-    try:
-        return web.json_response(await run_gallery_task(rename_folder, source_path, target_path))
-    except FileNotFoundError as error:
-        return web.json_response({"error": str(error)}, status=404)
-    except FileExistsError as error:
-        return web.json_response({"error": str(error)}, status=409)
-    except ValueError as error:
-        return web.json_response({"error": str(error)}, status=400)
-
-
-async def api_delete_library(request: web.Request) -> web.Response:
-    name = request.query.get("name", "")
-    if not name:
-        return web.json_response({"error": "name required"}, status=400)
-    await run_gallery_task(delete_library, name)
-    return web.json_response({"ok": True})
-
-
-async def api_list_gallery_sources(request: web.Request) -> web.Response:
-    force_refresh = request.query.get("force_refresh", "").lower() in {"1", "true", "yes"}
-    context = await run_gallery_task(get_gallery_context, force_refresh=force_refresh)
-    return web.json_response({"sources": context.get("sources", []), "active_source_count": context.get("active_source_count", 0)})
-
-
-async def api_save_gallery_source(request: web.Request) -> web.Response:
-    body = await request.json()
-    if not isinstance(body, dict):
-        return _bad_request("source payload required")
-    try:
-        return web.json_response(await run_gallery_task(save_gallery_source, body))
-    except FileNotFoundError as error:
-        return web.json_response({"error": str(error)}, status=404)
-    except ValueError as error:
-        return _bad_request(str(error))
-
-
-async def api_delete_gallery_source(request: web.Request) -> web.Response:
-    body = await request.json()
-    source_id = str(body.get("id", "")).strip()
-    if not source_id:
-        return _bad_request("id required")
-    try:
-        return web.json_response(await run_gallery_task(delete_gallery_source, source_id))
-    except FileNotFoundError as error:
-        return web.json_response({"error": str(error)}, status=404)
-    except ValueError as error:
-        return _bad_request(str(error))
-
-
-async def api_test_gallery_source_path(request: web.Request) -> web.Response:
-    body = await request.json()
-    try:
-        return web.json_response(await run_gallery_task(test_gallery_source_path, str(body.get("path", ""))))
-    except ValueError as error:
-        return _bad_request(str(error))
-
-
-async def api_diagnose_gallery_sources(_request: web.Request) -> web.Response:
-    return web.json_response(await run_gallery_task(diagnose_gallery_sources))
 
 
 async def api_update_status(request: web.Request) -> web.Response:

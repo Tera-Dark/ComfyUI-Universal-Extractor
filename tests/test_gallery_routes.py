@@ -370,3 +370,66 @@ async def test_catalog_failure_keeps_snapshot_browsable_and_blocks_mutations(gal
     mutation = await client.post("/universal_gallery/api/images/rename", json={"relative_path": "a.png", "new_filename": "b.png"})
     assert mutation.status == 503
     assert (env.output_dir / "a.png").exists()
+
+
+@pytest.mark.anyio
+async def test_media_cache_headers_and_versioned_urls(gallery_client, isolated_gallery_env):
+    from PIL import Image
+    client, _ = gallery_client
+    env = isolated_gallery_env
+    img_path = env.output_dir / "cached.png"
+    Image.new("RGB", (24, 24), "navy").save(img_path)
+
+    listed = await client.get("/universal_gallery/api/images?force_refresh=true")
+    assert listed.status == 200
+    payload = await listed.json()
+    item = next(img for img in payload["images"] if img["filename"] == "cached.png")
+    assert "v=" in item["thumb_url"]
+    assert "v=" in item["url"]
+
+    versioned_thumb = await client.get(item["thumb_url"])
+    assert versioned_thumb.status == 200
+    assert "immutable" in versioned_thumb.headers.get("Cache-Control", "")
+
+    unversioned_thumb = await client.get("/universal_gallery/api/thumb", params={"relative_path": item["relative_path"], "size": "480"})
+    assert unversioned_thumb.status == 200
+    assert unversioned_thumb.headers.get("Cache-Control") == "no-cache"
+
+    versioned_file = await client.get("/universal_gallery/api/image-file", params={"relative_path": item["relative_path"], "v": "123"})
+    assert versioned_file.status == 200
+    assert "immutable" in versioned_file.headers.get("Cache-Control", "")
+
+    unversioned_file = await client.get("/universal_gallery/api/image-file", params={"relative_path": item["relative_path"]})
+    assert unversioned_file.status == 200
+    assert unversioned_file.headers.get("Cache-Control") == "no-cache"
+
+    renamed = await client.post("/universal_gallery/api/images/rename", json={"relative_path": item["relative_path"], "new_filename": "cached_renamed.png"})
+    assert renamed.status == 200
+    renamed_img = (await renamed.json())["image"]
+    assert "v=" in renamed_img["thumb_url"]
+    assert "v=" in renamed_img["url"]
+
+
+@pytest.mark.anyio
+async def test_trash_file_thumb_generates_webp_thumbnail(gallery_client, isolated_gallery_env):
+    from io import BytesIO
+    from PIL import Image
+    client, _ = gallery_client
+    env = isolated_gallery_env
+    img_path = env.output_dir / "trash_me.png"
+    Image.new("RGB", (800, 600), "teal").save(img_path)
+
+    deleted = await client.post("/universal_gallery/api/images/delete", json={"relative_paths": ["default_output::trash_me.png"]})
+    assert deleted.status == 200
+    trash_list = await client.get("/universal_gallery/api/trash")
+    assert trash_list.status == 200
+    trash_items = (await trash_list.json())["items"]
+    assert trash_items
+    item_id = trash_items[0]["id"]
+
+    thumb_res = await client.get("/universal_gallery/api/trash/file", params={"id": item_id, "thumb": "1", "size": "256"})
+    assert thumb_res.status == 200
+    thumb_bytes = await thumb_res.read()
+    with Image.open(BytesIO(thumb_bytes)) as thumb_img:
+        assert thumb_img.format == "WEBP"
+        assert max(thumb_img.size) <= 256

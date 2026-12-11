@@ -1,0 +1,30 @@
+{
+  "version": "1.9.2",
+  "date": "2026-12-11",
+  "locales": {
+    "zh-CN": [
+      {
+        "title": "工程架构重构、媒体缓存修正与稳定性加固",
+        "items": [
+          "完善媒体版本化缓存机制：图片列表、重命名与画板封面响应均携带基于文件修改时间与资产版本的 `v=` 参数，缩略图与原图接口仅在带版本参数时下发 `immutable` 长期缓存，未带版本参数返回 `no-cache`；同步修正缩略图缓存存在性检查键与真缩略图一致。",
+          "修复垃圾箱缩略图接口 `/universal_gallery/api/trash/file?thumb=1` 直接返回原图的问题，现基于 `THUMB_CACHE_DIR` 真实生成并缓存 WebP 缩略图（缺少 Pillow 或超出解码安全上限时优雅降级）。",
+          "修复 GitHub Issue #6：ComfyUI 顶部扩展优先使用 `window.comfyAPI.button` / `window.comfyAPI.buttonGroup` shim，仅在更早版本缺少 shim 时回退至 legacy 动态导入，消除新前端的废弃 API 警告。",
+          "前端全面开启 TypeScript `strict: true` 严格类型检查，新增 `ErrorBoundary` 隔离根视图、懒加载工作区与弹窗异常（支持 Chunk 失效一键刷新恢复）；移除未使用的 Tailwind CSS v4 依赖与 Vite 插件以精简构建；将英文词典拆分为按需加载 chunk。",
+          "拆解超长模块提升可维护性：前端拆分 `ImageDetailModal`、`GalleryWorkspace` 框选与右键菜单及 `useComfyWorkflowBridge`；后端将 `routes.py` 与 `indexing.py` 按职责拆分为 `routes_common`、`routes_libraries`、`routes_folders_sources`、`index_schema` 与 `index_queries`，并保留完整兼容导出与 `ruff` 静态检查门禁。"
+        ]
+      }
+    ],
+    "en": [
+      {
+        "title": "Architecture refactoring, media cache hardening, and stability improvements",
+        "items": [
+          "Harden versioned media caching: image listings, renames, and board covers append `v=` content versions, while `/thumb` and `/image-file` return `immutable` headers only when versioned and `no-cache` otherwise; align `_thumb_cache_path_if_exists` with content-hashed cache keys.",
+          "Fix `/universal_gallery/api/trash/file?thumb=1` returning raw original files by generating and caching bounded WebP thumbnails under `THUMB_CACHE_DIR` with soft fallback.",
+          "Fix GitHub Issue #6: prefer `window.comfyAPI.button` and `window.comfyAPI.buttonGroup` shims in `top_menu_extension.js` with fallback to legacy imports on older ComfyUI frontends.",
+          "Enable TypeScript `strict: true`, add `ErrorBoundary` isolation around root and lazy-loaded workspace/modal boundaries, remove unused Tailwind CSS v4 build dependencies, and split the English locale dictionary into an on-demand chunk.",
+          "Split oversized frontend and backend modules (`ImageDetailModal`, `GalleryWorkspace` box selection/context menus, `useComfyWorkflowBridge`, `routes_common`/`routes_libraries`/`routes_folders_sources`, `index_schema`/`index_queries`) with full compatibility re-exports and `ruff` linting in CI."
+        ]
+      }
+    ]
+  }
+}

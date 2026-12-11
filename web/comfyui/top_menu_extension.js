@@ -166,8 +166,26 @@ const applyCustomButtonAppearance = (button, replaceContents = false) => {
     }
 };
 
+const loadComfyButton = async () => {
+    const shimButton = window.comfyAPI?.button?.ComfyButton;
+    if (shimButton) {
+        return shimButton;
+    }
+    const mod = await import("../../scripts/ui/components/button.js");
+    return mod.ComfyButton;
+};
+
+const loadComfyButtonGroup = async () => {
+    const shimGroup = window.comfyAPI?.buttonGroup?.ComfyButtonGroup;
+    if (shimGroup) {
+        return shimGroup;
+    }
+    const mod = await import("../../scripts/ui/components/buttonGroup.js");
+    return mod.ComfyButtonGroup;
+};
+
 const createTopMenuButton = async () => {
-    const { ComfyButton } = await import("../../scripts/ui/components/button.js");
+    const ComfyButton = await loadComfyButton();
 
     const button = new ComfyButton({
         icon: "pi pi-images",
@@ -205,7 +223,7 @@ const attachTopMenuButton = async (attempt = 0) => {
     }
 
     const ueButton = await createTopMenuButton();
-    const { ComfyButtonGroup } = await import("../../scripts/ui/components/buttonGroup.js");
+    const ComfyButtonGroup = await loadComfyButtonGroup();
 
     const buttonGroup = new ComfyButtonGroup(ueButton);
     buttonGroup.element.classList.add(BUTTON_GROUP_CLASS);

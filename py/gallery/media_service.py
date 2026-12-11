@@ -5,13 +5,10 @@ import os
 import json
 import uuid
 import time
-import shutil
 import sqlite3
 import hashlib
 import colorsys
-from threading import Lock, BoundedSemaphore
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from threading import Lock
 from typing import Any
 from .execution import QUERY_ONLY
 
@@ -73,8 +70,14 @@ def _encode_color_families(env, families: list[str]) -> str:
 
 
 def _thumb_cache_path_if_exists(env, relative_path: str, size: int = 480) -> str:
-    source_id, source_relative_path = env.parse_image_ref(relative_path)
-    cache_key = hashlib.sha1(f"{source_id}:{source_relative_path}:{size}".encode("utf-8")).hexdigest()
+    try:
+        source_id, source_relative_path = env.parse_image_ref(relative_path)
+        normalized = env.make_image_ref(source_id, source_relative_path)
+        _, full_path = env.resolve_image_path(normalized)
+        stat = os.stat(full_path)
+    except (FileNotFoundError, ValueError, OSError):
+        return ""
+    cache_key = hashlib.sha1(f"{normalized}|{stat.st_mtime_ns}|{stat.st_size}|{size}".encode("utf-8")).hexdigest()
     thumb_path = os.path.join(env.THUMB_CACHE_DIR, f"{cache_key}.webp")
     return thumb_path if os.path.exists(thumb_path) else ""
 
@@ -819,6 +822,44 @@ def get_thumbnail_path(env, relative_path: str, size: int = 480) -> tuple[str, s
                 env.THUMB_LOCKS.pop(cache_key, None)
 
     return full_path, thumb_path
+
+
+def get_trash_thumbnail_path(env, storage_path: str, size: int = 480) -> str:
+    if not storage_path or not os.path.exists(storage_path):
+        raise FileNotFoundError("trash item not found")
+    if not env.HAS_PIL:
+        return storage_path
+
+    env.ensure_thumb_cache_dir()
+    stat = os.stat(storage_path)
+    cache_key = hashlib.sha1(f"trash:{storage_path}|{stat.st_mtime_ns}|{stat.st_size}|{size}".encode("utf-8")).hexdigest()
+    thumb_path = os.path.join(env.THUMB_CACHE_DIR, f"{cache_key}.webp")
+    if os.path.exists(thumb_path):
+        return thumb_path
+
+    thumb_lock = env._get_thumb_generation_lock(cache_key)
+    with thumb_lock:
+        if not os.path.exists(thumb_path):
+            with env.THUMB_GENERATION_SEMAPHORE:
+                if not os.path.exists(thumb_path):
+                    temp_path = f"{thumb_path}.{uuid.uuid4().hex}.tmp"
+                    try:
+                        env.get_runtime().processor.build_preview(storage_path, temp_path, size)
+                        os.replace(temp_path, thumb_path)
+                        return thumb_path
+                    except Exception:
+                        return storage_path
+                    finally:
+                        if os.path.exists(temp_path):
+                            try:
+                                os.remove(temp_path)
+                            except OSError:
+                                pass
+    with env.THUMB_LOCKS_GUARD:
+        if env.THUMB_LOCKS.get(cache_key) is thumb_lock:
+            env.THUMB_LOCKS.pop(cache_key, None)
+
+    return thumb_path if os.path.exists(thumb_path) else storage_path
 
 
 def _thumbnail_prewarm_key(env, relative_path: str, size: int) -> str:

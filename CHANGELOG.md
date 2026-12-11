@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.9.2 - 2026-12-11
+
+### 工程架构重构、媒体缓存修正与稳定性加固
+- 完善媒体版本化缓存机制：图片列表、重命名与画板封面响应均携带基于文件修改时间与资产版本的 `v=` 参数，缩略图与原图接口仅在带版本参数时下发 `immutable` 长期缓存，未带版本参数返回 `no-cache`；同步修正缩略图缓存存在性检查键与真缩略图一致。
+- 修复垃圾箱缩略图接口 `/universal_gallery/api/trash/file?thumb=1` 直接返回原图的问题，现基于 `THUMB_CACHE_DIR` 真实生成并缓存 WebP 缩略图（缺少 Pillow 或超出解码安全上限时优雅降级）。
+- 修复 GitHub Issue #6：ComfyUI 顶部扩展优先使用 `window.comfyAPI.button` / `window.comfyAPI.buttonGroup` shim，仅在更早版本缺少 shim 时回退至 legacy 动态导入，消除新前端的废弃 API 警告。
+- 前端全面开启 TypeScript `strict: true` 严格类型检查，新增 `ErrorBoundary` 隔离根视图、懒加载工作区与弹窗异常（支持 Chunk 失效一键刷新恢复）；移除未使用的 Tailwind CSS v4 依赖与 Vite 插件以精简构建；将英文词典拆分为按需加载 chunk。
+- 拆解超长模块提升可维护性：前端拆分 `ImageDetailModal`、`GalleryWorkspace` 框选与右键菜单及 `useComfyWorkflowBridge`；后端将 `routes.py` 与 `indexing.py` 按职责拆分为 `routes_common`、`routes_libraries`、`routes_folders_sources`、`index_schema` 与 `index_queries`，并保留完整兼容导出与 `ruff` 静态检查门禁。
+
+### Architecture refactoring, media cache hardening, and stability improvements
+- Harden versioned media caching: image listings, renames, and board covers append `v=` content versions, while `/thumb` and `/image-file` return `immutable` headers only when versioned and `no-cache` otherwise; align `_thumb_cache_path_if_exists` with content-hashed cache keys.
+- Fix `/universal_gallery/api/trash/file?thumb=1` returning raw original files by generating and caching bounded WebP thumbnails under `THUMB_CACHE_DIR` with soft fallback.
+- Fix GitHub Issue #6: prefer `window.comfyAPI.button` and `window.comfyAPI.buttonGroup` shims in `top_menu_extension.js` with fallback to legacy imports on older ComfyUI frontends.
+- Enable TypeScript `strict: true`, add `ErrorBoundary` isolation around root and lazy-loaded workspace/modal boundaries, remove unused Tailwind CSS v4 build dependencies, and split the English locale dictionary into an on-demand chunk.
+- Split oversized frontend and backend modules (`ImageDetailModal`, `GalleryWorkspace` box selection/context menus, `useComfyWorkflowBridge`, `routes_common`/`routes_libraries`/`routes_folders_sources`, `index_schema`/`index_queries`) with full compatibility re-exports and `ruff` linting in CI.
+
 ## 1.9.1 - 2026-12-08
 
 ### LoRA Manager v1.2.3 堆应用桥接修复
@@ -272,7 +288,7 @@ Local QoL and visual-consistency candidate; not an upstream release.
 - Search/sort loaded variant groups and clarify that similarity is not permission to delete; guard stale variant requests.
 - Separate filter reset from sort reset; keyboard Escape and focus return for the filter panel.
 - Shared confirmation dialogs are portaled, modal, safe-action focused, keyboard contained, and cancellable with Escape; replaced requests resolve safely.
-- See docs/UPGRADE-1.3.0-rc.3.zh-CN.md and docs/VALIDATION-1.3.0-rc.3.md for scope and limitations.
+- See docs/archive/UPGRADE-1.3.0-rc.3.zh-CN.md and docs/archive/VALIDATION-1.3.0-rc.3.md for scope and limitations.
 
 ## 1.3.0-rc.2 - 2026-09-18
 
@@ -284,7 +300,7 @@ Local interaction refinement candidate; not an upstream release. Includes RC1 ba
 - Normalize short opacity/color motion, remove full-overlay travel and blurred photo backdrops, decode before image handoff, cancel stale requests, preload neighbors, and honor reduced motion.
 - Centralize dual-folder translations, localize errors/retry/tooltips/dates, set document language, and audit 833 keys and interpolation placeholders.
 - Add regression coverage for geometry, density, decoder cancellation, error retry, unsaved-change guard, and first-run tours in both languages across four viewport sizes.
-- See docs/UPGRADE-1.3.0-rc.2.zh-CN.md and docs/VALIDATION-1.3.0-rc.2.md for installation and actual validation limits.
+- See docs/archive/UPGRADE-1.3.0-rc.2.zh-CN.md and docs/archive/VALIDATION-1.3.0-rc.2.md for installation and actual validation limits.
 
 ## 1.3.0-rc.1 - 2026-09-18
 
@@ -299,7 +315,7 @@ Local candidate based on 87960b0; not an upstream release.
 - Conservative metadata parsing and incomplete-prompt exclusion from fingerprint grouping.
 - Content-hashed clean builds with manifest validation; no rewriting historical hashed assets.
 - Frontend lockfile security fixes; audit network failure no longer counts as success.
-- Cross-platform CI configuration and additional fault-injection tests. See docs/UPGRADE-1.3.0-rc.1.zh-CN.md for limitations and installation.
+- Cross-platform CI configuration and additional fault-injection tests. See docs/archive/UPGRADE-1.3.0-rc.1.zh-CN.md for limitations and installation.
 
 ## v1.2.10 - 2026-09-04
 

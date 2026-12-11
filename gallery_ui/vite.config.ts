@@ -1,6 +1,5 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
 import { readFileSync } from 'node:fs'
 
 // https://vitejs.dev/config/
@@ -17,6 +16,5 @@ export default defineConfig({
       this.emitFile({ type: 'asset', fileName: 'release-version.json', source: JSON.stringify({ version }) })
     } },
     react(),
-    tailwindcss(),
   ],
 })

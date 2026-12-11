@@ -1,75 +1,78 @@
 {
-  "_I18nProvider-Djxmqfpc.js": {
-    "file": "assets/I18nProvider-Djxmqfpc.js",
-    "name": "I18nProvider"
+  "_I18nProvider-MCtG0ZTx.js": {
+    "file": "assets/I18nProvider-MCtG0ZTx.js",
+    "name": "I18nProvider",
+    "dynamicImports": [
+      "src/i18n/locales/en.ts"
+    ]
   },
-  "_boxes-B6uXOHuO.js": {
-    "file": "assets/boxes-B6uXOHuO.js",
+  "_boxes-Cq855hiO.js": {
+    "file": "assets/boxes-Cq855hiO.js",
     "name": "boxes",
     "imports": [
-      "_I18nProvider-Djxmqfpc.js"
+      "_I18nProvider-MCtG0ZTx.js"
     ]
   },
-  "_copy-DaT2xZ1h.js": {
-    "file": "assets/copy-DaT2xZ1h.js",
+  "_copy-Dk1HnBbw.js": {
+    "file": "assets/copy-Dk1HnBbw.js",
     "name": "copy",
     "imports": [
-      "_I18nProvider-Djxmqfpc.js"
+      "_I18nProvider-MCtG0ZTx.js"
     ]
   },
-  "_download-CuGlS0fS.js": {
-    "file": "assets/download-CuGlS0fS.js",
+  "_download-Bv6hwtxg.js": {
+    "file": "assets/download-Bv6hwtxg.js",
     "name": "download",
     "imports": [
-      "_I18nProvider-Djxmqfpc.js"
+      "_I18nProvider-MCtG0ZTx.js"
     ]
   },
-  "_image-plus-BkZMoWQg.js": {
-    "file": "assets/image-plus-BkZMoWQg.js",
+  "_image-plus-CneHcqYS.js": {
+    "file": "assets/image-plus-CneHcqYS.js",
     "name": "image-plus",
     "imports": [
-      "_I18nProvider-Djxmqfpc.js"
+      "_I18nProvider-MCtG0ZTx.js"
     ]
   },
   "_metadata-CQZCVx0T.css": {
     "file": "assets/metadata-CQZCVx0T.css",
     "src": "_metadata-CQZCVx0T.css"
   },
-  "_refresh-ccw-Di0OhU_u.js": {
-    "file": "assets/refresh-ccw-Di0OhU_u.js",
+  "_refresh-ccw-jke5OfnP.js": {
+    "file": "assets/refresh-ccw-jke5OfnP.js",
     "name": "refresh-ccw",
     "imports": [
-      "_I18nProvider-Djxmqfpc.js"
+      "_I18nProvider-MCtG0ZTx.js"
     ]
   },
-  "_save-B_M7eCCb.js": {
-    "file": "assets/save-B_M7eCCb.js",
+  "_save-CplcnFkH.js": {
+    "file": "assets/save-CplcnFkH.js",
     "name": "save",
     "imports": [
-      "_I18nProvider-Djxmqfpc.js"
+      "_I18nProvider-MCtG0ZTx.js"
     ]
   },
-  "_sparkles-g7P_LpY6.js": {
-    "file": "assets/sparkles-g7P_LpY6.js",
+  "_sparkles-BGMFMPem.js": {
+    "file": "assets/sparkles-BGMFMPem.js",
     "name": "sparkles",
     "imports": [
-      "_I18nProvider-Djxmqfpc.js"
+      "_I18nProvider-MCtG0ZTx.js"
     ]
   },
-  "_wand-sparkles-Dk-MDmOr.js": {
-    "file": "assets/wand-sparkles-Dk-MDmOr.js",
+  "_wand-sparkles-BWIHdBlr.js": {
+    "file": "assets/wand-sparkles-BWIHdBlr.js",
     "name": "wand-sparkles",
     "imports": [
-      "_I18nProvider-Djxmqfpc.js"
+      "_I18nProvider-MCtG0ZTx.js"
     ]
   },
   "index.html": {
-    "file": "assets/index-CuLHjq6X.js",
+    "file": "assets/index-DNDiAA1_.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
     "imports": [
-      "_I18nProvider-Djxmqfpc.js"
+      "_I18nProvider-MCtG0ZTx.js"
     ],
     "dynamicImports": [
       "src/components/gallery/DualFolderWorkspace.tsx",
@@ -83,44 +86,44 @@
       "src/components/workbench/WorkbenchWorkspace.tsx"
     ],
     "css": [
-      "assets/index-BUvoI1_U.css"
+      "assets/index-CdfVUypJ.css"
     ]
   },
   "src/components/gallery/BoardShareModal.tsx": {
-    "file": "assets/BoardShareModal-B9MMPDqr.js",
+    "file": "assets/BoardShareModal-yXf2mYPi.js",
     "name": "BoardShareModal",
     "src": "src/components/gallery/BoardShareModal.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_I18nProvider-Djxmqfpc.js",
-      "_copy-DaT2xZ1h.js",
-      "_download-CuGlS0fS.js",
+      "_I18nProvider-MCtG0ZTx.js",
+      "_copy-Dk1HnBbw.js",
+      "_download-Bv6hwtxg.js",
       "index.html"
     ]
   },
   "src/components/gallery/DualFolderWorkspace.tsx": {
-    "file": "assets/DualFolderWorkspace-DQSgdPN2.js",
+    "file": "assets/DualFolderWorkspace-ChvN1kyG.js",
     "name": "DualFolderWorkspace",
     "src": "src/components/gallery/DualFolderWorkspace.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_I18nProvider-Djxmqfpc.js",
-      "_refresh-ccw-Di0OhU_u.js",
+      "_I18nProvider-MCtG0ZTx.js",
+      "_refresh-ccw-jke5OfnP.js",
       "index.html",
       "src/components/gallery/MetadataViewerModal.tsx"
     ]
   },
   "src/components/gallery/ImageDetailModal.tsx": {
-    "file": "assets/ImageDetailModal-9e4uqM5F.js",
+    "file": "assets/ImageDetailModal-Bwqfm9hV.js",
     "name": "ImageDetailModal",
     "src": "src/components/gallery/ImageDetailModal.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_I18nProvider-Djxmqfpc.js",
-      "_boxes-B6uXOHuO.js",
-      "_copy-DaT2xZ1h.js",
-      "_save-B_M7eCCb.js",
-      "_sparkles-g7P_LpY6.js",
+      "_I18nProvider-MCtG0ZTx.js",
+      "_boxes-Cq855hiO.js",
+      "_copy-Dk1HnBbw.js",
+      "_save-CplcnFkH.js",
+      "_sparkles-BGMFMPem.js",
       "index.html"
     ],
     "css": [
@@ -129,13 +132,13 @@
     ]
   },
   "src/components/gallery/ImageSearchModal.tsx": {
-    "file": "assets/ImageSearchModal-BhyGi6-q.js",
+    "file": "assets/ImageSearchModal-DpvePqRk.js",
     "name": "ImageSearchModal",
     "src": "src/components/gallery/ImageSearchModal.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_I18nProvider-Djxmqfpc.js",
-      "_image-plus-BkZMoWQg.js",
+      "_I18nProvider-MCtG0ZTx.js",
+      "_image-plus-CneHcqYS.js",
       "index.html"
     ],
     "css": [
@@ -143,12 +146,12 @@
     ]
   },
   "src/components/gallery/MetadataViewerModal.tsx": {
-    "file": "assets/MetadataViewerModal-CEA_HqHa.js",
+    "file": "assets/MetadataViewerModal-CxQxqWuc.js",
     "name": "MetadataViewerModal",
     "src": "src/components/gallery/MetadataViewerModal.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_I18nProvider-Djxmqfpc.js",
+      "_I18nProvider-MCtG0ZTx.js",
       "index.html"
     ],
     "css": [
@@ -156,41 +159,41 @@
     ]
   },
   "src/components/gallery/VariantGroupsView.tsx": {
-    "file": "assets/VariantGroupsView-BH6syRT-.js",
+    "file": "assets/VariantGroupsView-DJ_ZhvR9.js",
     "name": "VariantGroupsView",
     "src": "src/components/gallery/VariantGroupsView.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_I18nProvider-Djxmqfpc.js",
+      "_I18nProvider-MCtG0ZTx.js",
       "index.html"
     ]
   },
   "src/components/library/LibraryWorkspace.tsx": {
-    "file": "assets/LibraryWorkspace-DCd6DKRc.js",
+    "file": "assets/LibraryWorkspace-DJz6y5fd.js",
     "name": "LibraryWorkspace",
     "src": "src/components/library/LibraryWorkspace.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_I18nProvider-Djxmqfpc.js",
-      "_boxes-B6uXOHuO.js",
-      "_copy-DaT2xZ1h.js",
-      "_download-CuGlS0fS.js",
-      "_refresh-ccw-Di0OhU_u.js",
-      "_save-B_M7eCCb.js",
-      "_sparkles-g7P_LpY6.js",
-      "_wand-sparkles-Dk-MDmOr.js",
+      "_I18nProvider-MCtG0ZTx.js",
+      "_boxes-Cq855hiO.js",
+      "_copy-Dk1HnBbw.js",
+      "_download-Bv6hwtxg.js",
+      "_refresh-ccw-jke5OfnP.js",
+      "_save-CplcnFkH.js",
+      "_sparkles-BGMFMPem.js",
+      "_wand-sparkles-BWIHdBlr.js",
       "index.html"
     ]
   },
   "src/components/settings/SettingsWorkspace.tsx": {
-    "file": "assets/SettingsWorkspace-DaiqTHk-.js",
+    "file": "assets/SettingsWorkspace-FknnwyZn.js",
     "name": "SettingsWorkspace",
     "src": "src/components/settings/SettingsWorkspace.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_I18nProvider-Djxmqfpc.js",
-      "_image-plus-BkZMoWQg.js",
-      "_save-B_M7eCCb.js",
+      "_I18nProvider-MCtG0ZTx.js",
+      "_image-plus-CneHcqYS.js",
+      "_save-CplcnFkH.js",
       "index.html"
     ],
     "css": [
@@ -198,19 +201,25 @@
     ]
   },
   "src/components/workbench/WorkbenchWorkspace.tsx": {
-    "file": "assets/WorkbenchWorkspace-B9QQNktb.js",
+    "file": "assets/WorkbenchWorkspace--OdTUo1j.js",
     "name": "WorkbenchWorkspace",
     "src": "src/components/workbench/WorkbenchWorkspace.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_I18nProvider-Djxmqfpc.js",
-      "_copy-DaT2xZ1h.js",
-      "_sparkles-g7P_LpY6.js",
-      "_wand-sparkles-Dk-MDmOr.js",
+      "_I18nProvider-MCtG0ZTx.js",
+      "_copy-Dk1HnBbw.js",
+      "_sparkles-BGMFMPem.js",
+      "_wand-sparkles-BWIHdBlr.js",
       "index.html"
     ],
     "css": [
       "assets/WorkbenchWorkspace-DlP3EWxX.css"
     ]
+  },
+  "src/i18n/locales/en.ts": {
+    "file": "assets/en-u2MLvbiw.js",
+    "name": "en",
+    "src": "src/i18n/locales/en.ts",
+    "isDynamicEntry": true
   }
 }

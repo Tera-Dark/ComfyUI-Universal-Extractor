@@ -80,3 +80,71 @@ test("execution terminal events emit once per prompt, without per-node refreshes
   assert.equal(messages.at(-1).prompt_id, "legacy-null");
   assert.ok(messages.every((item) => item.channel === "universal-extractor-gallery-events" && item.version === 1));
 });
+
+test("legacy top menu falls back to window.comfyAPI shims without importing deprecated modules", async () => {
+  let extension;
+  let createdButtonCount = 0;
+  let createdGroupCount = 0;
+  const attachedNodes = [];
+  const fakeSettingsEl = {
+    parentElement: {},
+    before(node) { attachedNodes.push(node); },
+  };
+  class FakeComfyButton {
+    constructor(options) {
+      createdButtonCount += 1;
+      this.options = options;
+      this.iconElement = { innerHTML: "", style: {} };
+      this.element = {
+        classList: { add() {} },
+        style: {},
+        getAttribute() { return null; },
+        setAttribute() {},
+        addEventListener() {},
+        querySelector() { return null; },
+      };
+    }
+  }
+  class FakeComfyButtonGroup {
+    constructor(btn) {
+      createdGroupCount += 1;
+      this.btn = btn;
+      this.element = { classList: { add() {} } };
+    }
+  }
+  const window = {
+    __COMFYUI_FRONTEND_VERSION__: "1.30.0",
+    comfyAPI: {
+      button: { ComfyButton: FakeComfyButton },
+      buttonGroup: { ComfyButtonGroup: FakeComfyButtonGroup },
+    },
+    location: { origin: "http://comfy.local", href: "http://comfy.local/" },
+    sessionStorage: { getItem() { return null; }, setItem() {} },
+    localStorage: { getItem() { return null; } },
+    addEventListener() {},
+  };
+  runInNewContext(source, {
+    __app: {
+      menu: { settingsGroup: { element: fakeSettingsEl } },
+      registerExtension(value) { extension = value; },
+    },
+    __api: { addEventListener() {} },
+    window,
+    document: {
+      getElementById() { return null; },
+      createElement() { return { id: "", textContent: "" }; },
+      head: { appendChild() {} },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      addEventListener() {},
+    },
+    setTimeout,
+    console,
+    MutationObserver: class { observe() {} },
+  });
+  await new Promise(setImmediate);
+  await extension.setup();
+  assert.equal(createdButtonCount, 1);
+  assert.equal(createdGroupCount, 1);
+  assert.equal(attachedNodes.length, 1);
+});
